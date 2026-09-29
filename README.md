@@ -16,40 +16,78 @@ start a song on your phone and move it to your laptop mid-track.
 
 ## ⚠️ How this repository relates to the live production server
 
-Read this before changing anything.
+Read this before changing anything. **Merging to `main` deploys to the live
+site automatically.**
 
-1. **This repo is a copy of the production code, not a connection to it.**
-   Production runs on the owner's Mac from a local working tree. GitHub is not
-   wired to it: there is no CI/CD, no deploy hook, no auto-pull. Pushing,
-   merging, or opening a pull request here **does not change the live site**.
-2. **Changes reach production only when the owner ships them.** The owner
-   pulls `main` into the production tree, runs the tests, restarts the backend,
-   and rebuilds the frontend. Treat `main` as "what will ship on the next
-   deploy": anything merged there will eventually run for real users.
+```
+ your branch ──push──▶ Pull request ──▶ CI (GitHub Actions)
+                                          backend: import + pytest
+                                          frontend: tests, type check, lint, build
+                           │
+                     review + merge
+                           ▼
+                         main ──▶ CI again on the merged commit
+                           │
+          prod deploy agent (on the production machine, checks every minute)
+            1. main must fast-forward what production runs
+            2. CI must be green on that exact commit
+            3. tests re-run on the prod machine in a staging copy
+            4. deploy → health check → automatic rollback if unhealthy
+            5. result posted on the commit as  deploy/production ✓ / ✗
+                           ▼
+                     live site (usually within ~2–5 minutes of merging)
+```
+
+1. **Every push to a pull request runs CI** on GitHub's servers. Nothing from a
+   PR runs on the production machine, and nothing is deployed until it's merged.
+2. **Every merge to `main` goes live** once the checks above pass. There is no
+   separate release step, so only merge what's ready for real users.
 3. **Work on a branch and open a pull request.** Don't push straight to
-   `main`. The owner reviews, merges, and deploys.
-4. **Your copy is fully separate from production.**
-   - It creates its own empty database. No production users, playlists,
-     listening history, or credentials are in this repo, and your instance
-     can't see them.
-   - Accounts you create locally exist only on your machine.
-   - Your instance makes its own requests to Spotify and YouTube from your own
-     IP address. It doesn't share production's sessions or rate limits.
-5. **Don't point tools at the production domain.** No load tests, scrapers, or
-   API experiments against the live site. Real people use it. Test against
-   your own instance.
-6. **Some files contain production-specific values you'll need to change:**
-   - `deploy/*.sh` and `deploy/*.plist`: absolute paths (`/Users/…/Audra`) and
-     macOS service names.
-   - `frontend/vite.config.ts`: `allowedHosts` lists the production domain. Add
-     your own domain, or it will be refused.
-   - Changing these for your own setup is fine. Just don't include those edits
-     in pull requests.
-7. **Never commit secrets or data.** `.gitignore` already excludes
-   `credentials.json`, `*.db` / `*.db-wal` / `*.db-shm`, `.env*`, backups, and
-   logs. Keep it that way. If you ever commit a secret by accident, tell the
-   owner immediately; deleting the file in a later commit doesn't remove it
-   from history.
+   `main`. A red CI check means the PR must not be merged.
+4. **What a deploy does to the live site:**
+   - The backend restarts **only if `backend/` changed**. If someone is
+     listening, the restart waits for a quiet moment, up to 15 minutes. A
+     restart takes a few seconds.
+   - The frontend is rebuilt **only if `frontend/` changed**. The new build is
+     swapped in all at once, and open apps switch to it the next time they're
+     idle; they never interrupt a song.
+   - Changes to `deploy/` (the services themselves) are **not** applied
+     automatically. The owner reinstalls them by hand.
+   - If the health check fails, the previous version is restored
+     automatically and the commit shows `deploy/production` ✗.
+5. **Database changes must be additive.** Production data is never in this
+   repo, and a rollback puts old code back on the *same* database.
+   - Add tables and columns; never drop or rename them in the same change that
+     stops using them.
+   - Schema changes go in `backend/app/main.py` startup migrations and must be
+     safe to run more than once.
+6. **Your local copy is fully separate from production.** Its own empty
+   database, its own accounts, its own Spotify/YouTube traffic from your IP.
+   Don't point load tests, scrapers or API experiments at the production
+   domain; real people use it.
+7. **Some files contain production-specific values:**
+   - `deploy/*` (paths, service names, the deploy agent's config);
+   - `frontend/vite.config.ts` → `allowedHosts`.
+
+   Change them for your own setup if you need to, but don't include those
+   edits in pull requests.
+8. **Never commit secrets or data.** `.gitignore` excludes `credentials.json`,
+   `*.db*`, `.env*`, backups and logs. Keep it that way. If you commit a secret
+   by accident, tell the owner immediately; deleting it in a later commit
+   doesn't remove it from history.
+
+**For the owner:**
+
+- **Pause deploys:** `touch ~/.audra-deploy/PAUSED`. Remove the file to
+  resume.
+- **Log:** `/tmp/audra-deploy.log`.
+- **Retry a failed commit:**
+  `python3.14 ~/.audra-deploy/deployer.py --retry`.
+- **Preview without changing anything:**
+  `python3.14 ~/.audra-deploy/deployer.py --dry-run`.
+- **Local edits block deploys.** The agent never overwrites uncommitted edits
+  in the production folder. Commit and push them, or discard them, and the
+  next cycle continues.
 
 ---
 
@@ -294,10 +332,12 @@ deploy/                macOS launchd services and health/playback probes
    density.
 3. Run every check in **Tests and checks**. Add tests for bug fixes and new
    behaviour.
-4. Push your branch and open a pull request. Say what changed, why, and how
-   you tested it (for UI changes include the browser or device).
-5. The owner reviews, merges, and deploys to production. See the production
-   section at the top.
+4. Push your branch and open a pull request. CI runs automatically. Say what
+   changed, why, and how you tested it (for UI changes include the browser or
+   device).
+5. The owner reviews and merges. **Merging deploys to production
+   automatically** (see the top of this file). Check the commit's
+   `deploy/production` status afterwards.
 
 This is a private repository. Don't share the code or access outside the
 agreement you have with the owner.

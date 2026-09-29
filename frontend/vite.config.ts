@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type ResolvedConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -14,13 +14,23 @@ import { resolve } from 'node:path'
  */
 const BUILD_ID = Date.now().toString(36)
 
-/** Writes the build stamp, and substitutes it into the service worker. */
+/**
+ * Writes the build stamp, and substitutes it into the service worker.
+ *
+ * Follows the configured output directory rather than assuming `dist/`: the
+ * deploy agent builds into `dist.next/` and swaps it in atomically, so a site
+ * being rebuilt never serves a half-written directory.
+ */
 function buildStamp() {
+  let outDir = ''
   return {
     name: 'audra-build-stamp',
     apply: 'build' as const,
+    configResolved(config: ResolvedConfig) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
     closeBundle() {
-      const dist = resolve(fileURLToPath(new URL('./dist', import.meta.url)))
+      const dist = outDir || resolve(fileURLToPath(new URL('./dist', import.meta.url)))
       writeFileSync(
         resolve(dist, 'build.json'),
         JSON.stringify({ id: BUILD_ID }),

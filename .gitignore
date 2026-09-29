@@ -40,6 +40,8 @@ __pycache__/
 # ─── Node / Vite ──────────────────────────────────────────────────────────
 node_modules/
 frontend/dist/
+frontend/dist.next/
+frontend/dist.prev/
 frontend/*.local
 frontend/public/build.json
 *.tsbuildinfo
