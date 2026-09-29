@@ -143,6 +143,10 @@ class PathfinderPartialErrorTest(unittest.IsolatedAsyncioTestCase):
             _spotify_client=lambda: _FakeClientCM(),
             profile_uses_guest_metadata=lambda _pid: False,
             invalidate_pathfinder_headers=lambda *_a, **_k: None,
+            # The third attempt force-refreshes the profile's token. Unmocked,
+            # that ran a real Spotify token exchange for profile 3 against the
+            # real database every time the suite ran on the production machine.
+            force_refresh_token=mock.AsyncMock(return_value=None),
         )
 
     async def _run(self, body: dict[str, Any]) -> dict[str, Any]:

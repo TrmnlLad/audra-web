@@ -1,6 +1,7 @@
 """SQLAlchemy engine, session factory, and declarative base for SQLite."""
 from __future__ import annotations
 
+import os
 from collections.abc import Generator
 from pathlib import Path
 
@@ -9,8 +10,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
-# Store the SQLite file next to the backend package.
-DB_PATH = Path(__file__).resolve().parent.parent / "audra.db"
+# Store the SQLite file next to the backend package, unless AUDRA_DB_PATH says
+# otherwise. The test suite sets it (tests/conftest.py) so tests can never
+# read or write a real database.
+DB_PATH = Path(
+    os.environ.get("AUDRA_DB_PATH")
+    or Path(__file__).resolve().parent.parent / "audra.db"
+)
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 # check_same_thread=False is required for SQLite under a threaded ASGI server.
