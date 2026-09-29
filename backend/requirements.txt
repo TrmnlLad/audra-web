@@ -12,3 +12,12 @@ cryptography>=42.0.0
 # request beyond ~1MiB — Safari's open-ended range requests all failed and
 # playback 502'd. 2026.8.19 resolves via VISIONOS, whose URLs serve full files.
 yt-dlp>=2026.8.19
+
+# Spotify protocol: catalog/metadata relay and the Spotify audio path.
+# These were installed on the production machine but never declared, so a
+# fresh install could not import the app (caught by the first CI run).
+# librespot is not on PyPI in a usable version; pinned to the exact commit
+# production runs. It pins protobuf 3.20.x itself, which is also the runtime
+# the generated spotify_metadata_pb2 module targets.
+librespot @ git+https://github.com/kokarare1212/librespot-python@18104622b3be02062f1f8abe8dafc396413e9784
+unplayplay==0.0.9

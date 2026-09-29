@@ -57,7 +57,10 @@ PAUSE_FILE = HOME / "PAUSED"
 DEPLOY_KEY = HOME / "deploy_key"
 LOG_FILE = Path("/tmp/audra-deploy.log")
 
-PYTHON = "/opt/homebrew/bin/python3.14"
+#: The interpreter production's venv is built on (uv-managed CPython), so the
+#: staging copy tests on exactly what production runs.
+PYTHON = str(Path.home() / ".local/share/uv/python/cpython-3.14-macos-aarch64-none/bin/python3.14")
+UV = "/opt/homebrew/bin/uv"
 NODE_BIN = "/opt/homebrew/opt/node@24/bin"
 GH = "/opt/homebrew/bin/gh"
 
@@ -196,8 +199,12 @@ def listeners_now() -> int:
         return 0
 
 
-def ensure_python_env(root: Path) -> None:
-    """Create/refresh `backend/.venv` when requirements changed."""
+def ensure_python_env(root: Path, *, with_tests: bool) -> None:
+    """Create/refresh `backend/.venv` when requirements changed.
+
+    Uses uv, as production's venv was built: the venvs carry no pip of their
+    own. Staging also gets pytest; production does not need it.
+    """
     backend = root / "backend"
     venv = backend / ".venv"
     stamp = venv / ".requirements-sha256"
@@ -205,8 +212,10 @@ def ensure_python_env(root: Path) -> None:
     if venv.exists() and stamp.exists() and stamp.read_text() == want:
         return
     if not venv.exists():
-        run([PYTHON, "-m", "venv", ".venv"], backend)
-    run([str(venv / "bin/pip"), "install", "-q", "-r", "requirements.txt", "pytest"], backend)
+        run([UV, "venv", "-q", "--python", PYTHON, ".venv"], backend)
+    extra = ["pytest"] if with_tests else []
+    run([UV, "pip", "install", "-q", "--python", str(venv / "bin/python"),
+         "-r", "requirements.txt", *extra], backend)
     stamp.write_text(want)
 
 
@@ -228,7 +237,7 @@ def verify_in_stage(sha: str) -> None:
     else:
         git("checkout", "--detach", "--force", sha, cwd=STAGE)
         git("clean", "-fdx", "-e", "backend/.venv", "-e", "frontend/node_modules", cwd=STAGE)
-    ensure_python_env(STAGE)
+    ensure_python_env(STAGE, with_tests=True)
     ensure_node_env(STAGE)
     backend, frontend = STAGE / "backend", STAGE / "frontend"
     run([str(backend / ".venv/bin/python"), "-m", "pytest", "-q"], backend)
@@ -298,7 +307,7 @@ def deploy(current: str, target: str, state: dict) -> None:
     git("merge", "--ff-only", target)
     try:
         if deps_py:
-            ensure_python_env(PROD)
+            ensure_python_env(PROD, with_tests=False)
         if deps_js:
             ensure_node_env(PROD)
         if frontend_changed:
@@ -332,7 +341,7 @@ def rollback(previous: str, backend_changed: bool, frontend_changed: bool,
     try:
         git("reset", "--hard", previous)
         if deps_py:
-            ensure_python_env(PROD)
+            ensure_python_env(PROD, with_tests=False)
         if deps_js:
             ensure_node_env(PROD)
         if frontend_changed:
