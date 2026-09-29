@@ -18,6 +18,7 @@ declare const __BUILD_ID__: string
 /** Stamped in at build time by the `audra-build-stamp` Vite plugin. */
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : ''
 
+/** Rewritten by every build; the deploy agent swaps builds in atomically. */
 const STAMP_URL = '/build.json'
 /** Remembers which build we already reloaded for, so a mismatch cannot loop. */
 const ATTEMPT_KEY = 'audra.update.attempted'
