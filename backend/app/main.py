@@ -320,6 +320,8 @@ app.add_middleware(
 )
 
 
+# Also the deploy agent's post-deploy check (deploy/deployer.py): a deploy that
+# leaves this endpoint unhealthy is rolled back automatically.
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
