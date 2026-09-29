@@ -1,0 +1,2345 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html.mobile-viewport-lock {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html.mobile-viewport-lock body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  @media (max-width: 767px) {
+    html,
+    body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      overflow-x: clip;
+      background-color: #121212;
+    }
+
+    #root {
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+    }
+  }
+
+  body {
+    @apply bg-base text-content font-sans antialiased;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Match bottom chrome in standalone PWA so no #000 shows under the home bar */
+  @media (display-mode: standalone) {
+    body {
+      background-color: #121212;
+    }
+  }
+
+  @media (max-width: 767px) {
+    body {
+      background-color: #121212;
+    }
+  }
+
+  /* iOS zooms the viewport when focusing inputs whose font-size < 16px.
+     Keep entry fields at 16px on touch devices to prevent that jump. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  /* Scale-on-press shifts hit boxes on mobile WebKit — use opacity instead. */
+  @media (hover: none) and (pointer: coarse) {
+    button:active,
+    [role='button']:active {
+      transform: none !important;
+    }
+
+    button,
+    a,
+    input,
+    [role='button'] {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+    }
+
+    /* Navigation chrome is not text to be selected; a long-press on a row
+       otherwise paints iOS's blue selection across its label. */
+    .library-row,
+    .mobile-tab-btn,
+    .mobile-quick-tile,
+    .mobile-carousel-card,
+    .mobile-drawer-header {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
+
+  /* Spotify-style thin, hover-revealed scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: #4d4d4d transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+  *:hover::-webkit-scrollbar-thumb {
+    background-color: #4d4d4d;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #6a6a6a;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Opaque blocks sitting on a translucent band read as detached tiles. Making
+     the pills glass too puts them *in* the surface rather than on top of it. */
+  .chip {
+    @apply inline-flex min-h-[32px] items-center rounded-pill px-4 py-1.5 text-label font-semibold text-content transition-colors duration-200;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    backdrop-filter: blur(12px) saturate(170%);
+  }
+
+  .chip:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+  .chip-active {
+    @apply bg-content text-base hover:bg-content;
+  }
+
+  .card-hover {
+    @apply transition-colors duration-200 hover:bg-surface-hover;
+  }
+
+  .section-link {
+    @apply text-label font-bold text-subdued transition-colors hover:text-content hover:underline;
+  }
+
+  /* ==================================================================== */
+  /* Ambient backdrop + Liquid Glass                                       */
+  /* ==================================================================== */
+
+  .ambient {
+    @apply pointer-events-none fixed inset-0 overflow-hidden;
+    z-index: 0;
+    background-color: #000;
+  }
+
+  .ambient__wash {
+    @apply absolute inset-0;
+    background-size: cover;
+    opacity: 0.5;
+  }
+
+  /* Oversized so the drift never exposes an edge, and so the blur has real
+     source pixels to work with instead of smearing the boundary inward. */
+  .ambient__art {
+    position: absolute;
+    top: -30%;
+    left: -30%;
+    width: 160%;
+    height: 160%;
+    object-fit: cover;
+    filter: blur(90px) saturate(210%) brightness(0.92);
+    opacity: 0;
+    animation:
+      ambient-in 1200ms ease-out forwards,
+      ambient-drift 46s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  @keyframes ambient-in {
+    to {
+      opacity: 0.85;
+    }
+  }
+
+  /* Transform only — animating `filter` would re-run the blur every frame. */
+  @keyframes ambient-drift {
+    from {
+      transform: scale(1.04) translate3d(-1.5%, -1%, 0);
+    }
+    to {
+      transform: scale(1.16) translate3d(2%, 1.5%, 0);
+    }
+  }
+
+  /* Keeps the wash from ever competing with foreground text. */
+  .ambient__scrim {
+    @apply absolute inset-0;
+    background:
+      radial-gradient(135% 105% at 50% 0%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.30) 80%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.34) 100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ambient__art {
+      animation: ambient-in 1200ms ease-out forwards;
+      transform: scale(1.1);
+    }
+  }
+
+  /* Blur strength is relative to the viewport. 90px on a desktop is ~6% of the
+     width and leaves distinct colour pools; on a 390px phone it is a quarter of
+     the screen and averages the whole cover to one flat tone — a light cover
+     averages to white, which reads as washed out. Smaller radius plus harder
+     saturation keeps the pools, and the palette wash beneath carries more of
+     the colour on the small screen. */
+  @media (max-width: 767px) {
+    .ambient__art {
+      filter: blur(38px) saturate(240%) brightness(0.95);
+    }
+
+    .ambient__wash {
+      opacity: 0.68;
+    }
+
+    .ambient__scrim {
+      background:
+        radial-gradient(135% 105% at 50% 0%, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.22) 84%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.03) 0%, rgba(0, 0, 0, 0.28) 100%);
+    }
+  }
+
+  /*
+   * The glass recipe.
+   *
+   * Four things do the work, in order of how much they matter:
+   *   1. saturate() on the backdrop — this is what separates glass from fog,
+   *      and it is the step most implementations skip.
+   *   2. A directional specular rim (::before, below) — the single biggest
+   *      "Apple" tell.
+   *   3. A top-down gradient fill so the surface has a light direction rather
+   *      than being a flat tint.
+   *   4. A soft drop shadow to lift it off whatever it sits on.
+   *
+   * Deliberately no SVG displacement/refraction: `backdrop-filter: url()` is
+   * unsupported in Safari and Firefox (WebKit bug 245510), and this app's
+   * primary targets are macOS Safari and an installed iOS PWA. Everything here
+   * renders identically across engines.
+   */
+  .glass {
+    position: relative;
+    /* Adaptive tone: the dark base deepens as the album wash behind it gets
+       brighter (--ambient-luma, published by AmbientBackdrop), which is how
+       Apple keeps glass legible — by reading the backdrop, not by frosting it
+       to mush. */
+    background:
+      linear-gradient(
+        160deg,
+        rgba(255, 255, 255, 0.085) 0%,
+        rgba(255, 255, 255, 0.032) 42%,
+        rgba(255, 255, 255, 0.016) 100%
+      ),
+      rgba(10, 10, 13, calc(0.3 + var(--ambient-luma, 0.2) * 0.45));
+    /* A hair of brightness alongside the saturation: Apple's glass does not
+       just blur the backdrop, it *illuminates* it — content reads a touch more
+       luminous through the material than beside it. Kept tiny so it never
+       washes out dark backgrounds. */
+    /* Much less blur than classic glassmorphism: Apple's regular glass is only
+       lightly frosted, and heavy blur is the single biggest "web glass" tell.
+       Saturation and a small luminosity lift carry the material instead. */
+    -webkit-backdrop-filter: blur(16px) saturate(175%) brightness(1.05);
+    backdrop-filter: blur(16px) saturate(175%) brightness(1.05);
+    /* Wide and soft drop shadow — a tighter one draws a dark ring that outlines
+       the element as plainly as a border would. The second, inset layer is an
+       inner top sheen: a soft glow just inside the top edge that gives the pane
+       perceptible thickness, the way light sits inside real glass. */
+    box-shadow:
+      0 18px 48px rgba(0, 0, 0, 0.32),
+      inset 0 1px 14px rgba(255, 255, 255, 0.028);
+  }
+
+  /*
+   * Specular rim — one environment light, drawn as a 1px ring.
+   *
+   * Every glass surface is lit by the same light (--glass-light-angle, set by
+   * lib/glass/light.ts: above-left at rest, drifting with the pointer on
+   * desktop). The ring is a conic gradient centred on the element: a bright
+   * lobe facing the light and a weak counter-lobe opposite, where light that
+   * passed through the glass catches the far rim. On a wide bar the top edge
+   * spans most of the upper half-turn, so the highlight is strongest at the
+   * lit corner and carries along the straight edge before it fades — exactly
+   * how Apple's rim light behaves, and nothing like a drawn border, because
+   * large stretches of the ring are genuinely dark.
+   *
+   * --glass-rim scales the whole ring per surface (panels want less).
+   */
+  .glass::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from calc(var(--glass-light-angle, 326deg) - 180deg),
+      rgba(255, 255, 255, calc(0.085 * var(--glass-rim, 1))) 0deg,
+      rgba(255, 255, 255, 0) 55deg,
+      rgba(255, 255, 255, calc(0.07 * var(--glass-rim, 1))) 125deg,
+      rgba(255, 255, 255, calc(0.24 * var(--glass-rim, 1))) 180deg,
+      rgba(255, 255, 255, calc(0.07 * var(--glass-rim, 1))) 235deg,
+      rgba(255, 255, 255, 0) 305deg,
+      rgba(255, 255, 255, calc(0.085 * var(--glass-rim, 1))) 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /*
+   * Physics-derived specular, painted from the map `useLiquidGlass` generates.
+   *
+   * This is the part of the Liquid Glass technique that *can* cross engines.
+   * Safari cannot displace a backdrop, but it can absolutely paint a highlight
+   * computed from real bezel normals — so the rim wraps the corners and
+   * concentrates where the surface faces the light, instead of being a gradient
+   * someone eyeballed.
+   */
+  /* On ::after so the masked hairline rim on ::before stays exactly as it
+     was — the crisp top-edge glint is the signature of the look, and the map
+     is the soft physical glow beneath it, not its replacement. */
+  .glass--mapped::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-image: var(--glass-specular);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    opacity: var(--glass-specular-opacity, 0.7);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Truly additive where the engine supports it; plain compositing of a
+     white-with-alpha image is already safe everywhere else. */
+  @supports (mix-blend-mode: plus-lighter) {
+    .glass--mapped::after {
+      mix-blend-mode: plus-lighter;
+    }
+  }
+
+  /* Chromium is refracting the backdrop itself, so the CSS blur would stack on
+     top of the filter's own Gaussian. Let the filter own it. */
+  .glass--refract {
+    background:
+      linear-gradient(
+        160deg,
+        rgba(255, 255, 255, 0.06) 0%,
+        rgba(255, 255, 255, 0.02) 45%,
+        rgba(255, 255, 255, 0.01) 100%
+      ),
+      rgba(10, 10, 13, calc(0.2 + var(--ambient-luma, 0.2) * 0.35));
+  }
+
+  /* The taller the surface, the less rim it wants: a highlight that is subtle
+     on a 64px bar becomes a hard outline on a 900px panel. */
+  .glass-panel,
+  .glass-content {
+    --glass-rim: 0.45;
+  }
+
+  /* Large surfaces: more body, less blur. A big pane at bar opacity turns the
+     content behind it into noise and costs more to filter. */
+  .glass-panel {
+    background:
+      linear-gradient(
+        168deg,
+        rgba(255, 255, 255, 0.055) 0%,
+        rgba(255, 255, 255, 0.022) 55%,
+        rgba(255, 255, 255, 0.01) 100%
+      ),
+      rgba(14, 14, 17, calc(0.46 + var(--ambient-luma, 0.2) * 0.4));
+    -webkit-backdrop-filter: blur(28px) saturate(160%) brightness(1.03);
+    backdrop-filter: blur(28px) saturate(160%) brightness(1.03);
+  }
+
+  /* The reading surface. Most opaque of the three — long-form track lists have
+     to stay legible over a bright album wash. */
+  .glass-content {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 220px),
+      rgba(15, 15, 18, calc(0.62 + var(--ambient-luma, 0.2) * 0.3));
+    -webkit-backdrop-filter: blur(34px) saturate(150%);
+    backdrop-filter: blur(34px) saturate(150%);
+  }
+
+  /* Inset control: search fields, pills. Light comes from *inside* the well, so
+     the specular sits at the bottom rather than the top. */
+  .glass-field {
+    position: relative;
+    background: rgba(255, 255, 255, 0.07);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    backdrop-filter: blur(12px) saturate(170%);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.45),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    transition:
+      background-color 200ms var(--tw-ease, cubic-bezier(0.3, 0, 0.2, 1)),
+      box-shadow 200ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .glass-field:hover {
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  .glass-field:focus-within {
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.35),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+      0 0 0 3px rgba(125, 211, 252, 0.16);
+  }
+
+  /* Edge-mounted bars keep the rim only where it reads as an edge. */
+  .glass-bar {
+    --glass-rim: 1.1;
+  }
+
+  /* Safari on iOS composites stacked backdrop-filters poorly when they are also
+     scrolling; the dock is fixed, so it is safe, but keep its blur modest. */
+  .glass-dock {
+    -webkit-backdrop-filter: blur(16px) saturate(175%) brightness(1.05);
+    backdrop-filter: blur(16px) saturate(175%) brightness(1.05);
+  }
+
+  /*
+   * Sticky in-content header (the All / Music / Albums / Artists strip).
+   *
+   * The mask is the important part. A backdrop-filtered bar has a hard edge
+   * where the blur stops, and a solid fill to hide it just puts a dark slab
+   * over the album wash. Fading the element's own mask instead fades the
+   * blur along with it, so the header dissolves into the content beneath —
+   * which is what iOS does and why its headers never look like bars.
+   */
+  .glass-sticky {
+    position: relative;
+  }
+
+  .glass-sticky::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    /* Matched to .glass, plus a brightness lift. The lift is not cosmetic: this
+       band is nested inside .glass-content, so its backdrop is that panel's
+       already-composited surface — including the panel's own rgba(15,15,18,.72)
+       fill — whereas the bar it is meant to continue floats over the ambient
+       directly. Identical tints therefore land two very different exposures,
+       and the band has to claw the difference back. */
+    -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.22);
+    backdrop-filter: blur(26px) saturate(195%) brightness(1.22);
+    /*
+     * Two layers, exactly like .glass:
+     *
+     *  1. A white sheen at the same 160deg as the bar. This is what was
+     *     missing — a dark tint on its own reads as a scrim no matter how it is
+     *     tuned, because glass is defined by the light it catches, not by the
+     *     darkness it adds. The sheen gives the surface a direction.
+     *  2. A dark base for legibility, gated by `--sticky-lead`: the bar is
+     *     already painting above that point, so the base stays clear there —
+     *     stacking two tints would darken the overlap and draw a seam at the
+     *     bar's edge. (That variable must match the bar's overlap exactly; see
+     *     MainView.) Below it the base ramps in over 30px. The ramp is longer
+     *     than the eye needs to resolve an edge, so the handoff from bar to
+     *     band reads as one continuous sheet rather than as a step.
+     */
+    background:
+      linear-gradient(
+        160deg,
+        rgba(255, 255, 255, 0.115) 0%,
+        rgba(255, 255, 255, 0.05) 45%,
+        rgba(255, 255, 255, 0.025) 100%
+      ),
+      linear-gradient(
+        to bottom,
+        rgba(10, 10, 13, 0) 0,
+        rgba(10, 10, 13, 0) var(--sticky-lead, 0px),
+        rgba(10, 10, 13, 0.18) calc(var(--sticky-lead, 0px) + 30px),
+        rgba(10, 10, 13, 0.14) calc(100% - 26px),
+        rgba(10, 10, 13, 0) 100%
+      );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
+  }
+
+  /*
+   * A lens sitting ON another glass surface. The standard .glass fill carries a
+   * dark base so large panes read as smoked glass over the bright ambient —
+   * stack that on a bar that already has one and the light that survived the
+   * first layer dies in the second. A small lens must *add* light instead:
+   * white-only fill, and a filter that over-saturates its backdrop so the
+   * song's colour concentrates inside it. Two-class selectors so this beats
+   * .glass and the hook's .glass--refract regardless of order.
+   *
+   * The fill is deliberately restrained. It was once near-opaque white, trying
+   * to force life into a lens whose backdrop was flat — but that was the
+   * backdrop-root bug (see TopBar), not a fill problem. Now that real colour
+   * reaches the lens, heavy white only bleaches it back out.
+   */
+  .glass-button.glass,
+  .glass-button.glass--refract {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.035) 52%,
+      rgba(255, 255, 255, 0.07) 100%
+    );
+    -webkit-backdrop-filter: blur(8px) saturate(190%) brightness(1.08);
+    backdrop-filter: blur(8px) saturate(190%) brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.06),
+      0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .shell-panel {
+    @apply glass glass-panel overflow-hidden;
+    border-radius: 14px;
+  }
+
+  @media (max-width: 767px) {
+    .glass-content {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 240px),
+        rgba(13, 13, 16, calc(0.42 + var(--ambient-luma, 0.2) * 0.35));
+      -webkit-backdrop-filter: blur(26px) saturate(165%);
+      backdrop-filter: blur(26px) saturate(165%);
+    }
+  }
+
+  /* --- Library sidebar (desktop) --- */
+  /* Kept as a faint warm-to-cool lift over the glass rather than an opaque
+     fill, so the ambient backdrop still reads through the panel. */
+  .library-sidebar {
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.045) 0%,
+      rgba(255, 255, 255, 0) 55%
+    );
+  }
+
+  .library-sidebar__head {
+    @apply grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 pb-3 pt-3.5;
+  }
+
+  .library-sidebar__title {
+    @apply font-sans text-label font-bold leading-none text-content;
+    white-space: nowrap;
+  }
+
+  .library-sidebar__create-icon {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-pill text-subdued transition-all duration-200;
+    @apply hover:bg-elevated hover:text-content active:scale-[0.96];
+  }
+
+  .library-sidebar__create {
+    @apply inline-flex shrink-0 items-center gap-1 rounded-pill px-2.5 py-1 text-caption font-semibold text-subdued transition-all duration-200;
+    @apply hover:bg-elevated hover:text-content active:scale-[0.98];
+  }
+
+  .library-sidebar__search {
+    @apply glass-field mx-2.5 mb-2 flex h-9 items-center gap-2 rounded-pill px-3;
+  }
+
+  .library-sidebar__search-input {
+    @apply min-w-0 flex-1 bg-transparent font-sans text-label text-content placeholder:text-muted;
+    @apply focus:outline-none;
+  }
+
+  .library-sidebar__list {
+    @apply space-y-0.5 px-1.5 pb-2;
+    scrollbar-gutter: stable;
+  }
+
+  .library-sidebar__divider {
+    @apply mx-2 my-2 h-px bg-line/80;
+  }
+
+  .library-row {
+    @apply relative flex w-full items-center gap-2.5 rounded-card px-2 py-1.5 text-left transition-all duration-200 ease-smooth;
+    @apply hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/25;
+    min-height: 3rem;
+  }
+
+  .library-row--active {
+    @apply bg-white/[0.13] hover:bg-white/[0.16];
+  }
+
+  .library-row--active::before {
+    content: '';
+    @apply absolute bottom-2 left-0 top-2 w-0.5 rounded-full bg-white/85;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+  }
+
+  .library-row__art {
+    @apply h-10 w-10 shrink-0 rounded-tile shadow-card;
+  }
+
+  .library-row__art--liked {
+    @apply flex items-center justify-center bg-liked-tile;
+  }
+
+  .library-row__title {
+    @apply font-sans text-label font-semibold leading-snug text-content;
+  }
+
+  .library-row--active .library-row__title {
+    @apply text-content;
+  }
+
+  .library-row__meta {
+    @apply mt-0.5 font-sans text-caption leading-snug text-subdued;
+  }
+
+  /*
+   * Desktop-shaped shell — and what a notched iPhone renders in *landscape*,
+   * because the rotated width (~852px) crosses the 768px tablet breakpoint.
+   * That is precisely the orientation in which the Dynamic Island moves into a
+   * horizontal inset, so without this the library rail sits underneath it.
+   *
+   * The insets floor at the normal gutter, so real desktops — where every
+   * env() resolves to 0 — keep exactly the padding they had.
+   */
+  .app-shell {
+    padding: 0.375rem;
+    padding-left: max(0.375rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.375rem, env(safe-area-inset-right, 0px));
+    padding-top: max(0.375rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (min-width: 640px) {
+    .app-shell {
+      padding: 0.5rem;
+      padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+      padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+      padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  /* --- Mobile shell + bottom dock --- */
+  .mobile-shell {
+    position: fixed;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    z-index: 0;
+    display: flex;
+    width: var(--vvw, 100%);
+    max-width: 100%;
+    height: var(--vvh, 100dvh);
+    flex-direction: column;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background-color: transparent;
+  }
+
+  .mobile-main {
+    @apply min-h-0 min-w-0 flex-1 overflow-hidden;
+  }
+
+  .mobile-scroll {
+    @apply min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain;
+    /* Room for the floating chrome. Both values are published by the bars
+       themselves, so this stays correct when the mini player comes and goes. */
+    padding-top: var(--topbar-height, 60px);
+    padding-bottom: var(--dock-height, 105px);
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
+  /*
+   * Remaining native buttons in the main scroll area (track rows, chips, etc.)
+   */
+  .mobile-scroll :is(button, a, [role='button']) {
+    touch-action: manipulation;
+  }
+
+  .mobile-scroll .tap-surface {
+    touch-action: auto;
+  }
+
+  .mobile-drawer-panel .library-sidebar__list :is(button, a, [role='button']) {
+    touch-action: pan-y;
+  }
+
+  .create-playlist-body :is(button, a, [role='button']) {
+    touch-action: pan-y;
+  }
+
+  /* Fixed chrome: taps only, not scroll surfaces */
+  .mobile-topbar :is(button, a, [role='button']),
+  .mobile-bottom-chrome :is(button, a, [role='button']),
+  .mobile-tab-row :is(button, a, [role='button']) {
+    touch-action: manipulation;
+  }
+
+  .mobile-topbar {
+    padding-top: env(safe-area-inset-top, 0px);
+    @apply absolute inset-x-0 top-0 z-30;
+    border-radius: 0;
+  }
+
+  /* Square top edge against the status bar; the specular rim only belongs on
+     the bottom edge, where the bar actually meets content. */
+  .mobile-topbar::before {
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0) 88%,
+      rgba(255, 255, 255, 0.055) 100%
+    );
+  }
+
+  .mobile-topbar-inner {
+    @apply flex h-12 items-center gap-2 px-3;
+  }
+
+  .mobile-bottom-chrome {
+    @apply absolute inset-x-0 bottom-0 z-30;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Specular on the top edge only — that is the edge you see. */
+  .mobile-bottom-chrome::before {
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.065) 0%,
+      rgba(255, 255, 255, 0.014) 10%,
+      rgba(255, 255, 255, 0) 26%
+    );
+  }
+
+  .mobile-bottom-chrome__inner {
+    @apply flex flex-col;
+    background-color: transparent;
+  }
+
+  .mobile-tab-row {
+    @apply flex h-[49px] items-center px-2;
+    background-color: transparent;
+    border-top: 1px solid rgba(255, 255, 255, 0.045);
+  }
+
+  .mobile-tab-btn {
+    @apply relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors;
+    min-height: 44px;
+  }
+
+  .mobile-tab-btn[aria-current='page'] {
+    @apply text-content;
+    background-color: rgba(255, 255, 255, 0.11);
+  }
+
+  .mobile-mini-player {
+    @apply flex h-[52px] shrink-0 items-center gap-2 border-b border-white/[0.06] px-3;
+    background-color: transparent;
+  }
+
+  /* --- Mobile home (reference tile layout) --- */
+  /* No fixed tint here any more: the ambient backdrop supplies the colour, and
+     a hardcoded purple simply fought whatever the artwork was contributing. */
+  .mobile-home {
+    @apply pb-6 pt-1;
+  }
+
+  .mobile-filter-strip {
+    @apply flex gap-2 overflow-x-auto px-4 pb-3 pt-2;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .mobile-filter-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-filter-chip {
+    @apply shrink-0 rounded-pill px-4 py-2 text-label font-semibold text-content transition-colors duration-200;
+    background-color: rgba(255, 255, 255, 0.07);
+  }
+
+  .mobile-filter-chip-active {
+    @apply bg-content text-base;
+  }
+
+  .mobile-quick-grid {
+    @apply grid grid-cols-2 gap-2 px-4;
+  }
+
+  .quick-access-tile {
+    @apply relative flex h-14 cursor-pointer items-center gap-0 overflow-hidden rounded-card bg-white/10 pr-3 text-left transition-all duration-200;
+    @apply hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30;
+  }
+
+  .quick-access-tile__liked {
+    @apply absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/75 text-audra;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+
+  .quick-access-tile__liked--mobile {
+    @apply bottom-0 right-0 h-3.5 w-3.5;
+  }
+
+  /* --- Create playlist modal --- */
+  .create-playlist-root {
+    @apply fixed z-[70] flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-4;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    width: var(--vvw, 100%);
+    height: var(--vvh, 100dvh);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .create-playlist-dialog {
+    @apply flex max-h-[min(92dvh,720px)] w-full max-w-lg flex-col overflow-hidden rounded-t-card bg-panel shadow-card sm:max-h-[min(88dvh,680px)] sm:rounded-card;
+  }
+
+  .create-playlist-header {
+    @apply flex shrink-0 items-start gap-3 border-b border-line px-4 py-4 sm:px-5;
+  }
+
+  .create-playlist-title {
+    @apply text-title font-bold text-content;
+  }
+
+  .create-playlist-subtitle {
+    @apply mt-1 text-caption text-subdued;
+  }
+
+  .create-playlist-close {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-subdued transition-colors hover:bg-white/10 hover:text-content;
+  }
+
+  .create-playlist-body {
+    @apply min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5;
+  }
+
+  .create-playlist-field {
+    @apply block space-y-2;
+  }
+
+  .create-playlist-label {
+    @apply text-caption font-semibold uppercase tracking-wide text-muted;
+  }
+
+  .create-playlist-input {
+    @apply w-full rounded-card border border-line bg-surface px-3 py-2.5 text-body text-content outline-none transition-colors placeholder:text-muted focus:border-white/25 focus:ring-2 focus:ring-white/10;
+  }
+
+  .create-playlist-swatches {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .create-playlist-swatch {
+    @apply flex h-9 w-9 items-center justify-center rounded-full border-2 border-transparent transition-transform hover:scale-105 active:scale-95;
+  }
+
+  .create-playlist-swatch--active {
+    @apply border-white/80 ring-2 ring-white/30;
+  }
+
+  .create-playlist-preview {
+    @apply mt-2 flex h-14 items-end rounded-card px-3 pb-2;
+  }
+
+  .create-playlist-songs-head {
+    @apply flex items-center justify-between gap-2;
+  }
+
+  .create-playlist-tabs {
+    @apply flex gap-1 rounded-pill bg-surface p-1;
+  }
+
+  .create-playlist-tab {
+    @apply flex flex-1 items-center justify-center gap-1.5 rounded-pill px-3 py-2 text-caption font-semibold text-subdued transition-colors;
+  }
+
+  .create-playlist-tab--active {
+    @apply bg-elevated text-content;
+  }
+
+  .create-playlist-tab-count {
+    @apply rounded-pill bg-white/10 px-1.5 py-px text-[10px] font-bold text-muted;
+  }
+
+  .create-playlist-tracklist {
+    @apply max-h-52 overflow-y-auto rounded-card border border-line bg-surface/50;
+  }
+
+  .create-playlist-track {
+    @apply flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-white/5;
+  }
+
+  .create-playlist-track--picked {
+    @apply bg-white/10;
+  }
+
+  .create-playlist-check {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line text-transparent;
+  }
+
+  .create-playlist-check--on {
+    @apply border-accent bg-accent text-base;
+  }
+
+  .create-playlist-empty {
+    @apply flex flex-col items-center justify-center gap-2 px-4 py-10 text-center text-caption text-muted;
+  }
+
+  .create-playlist-error {
+    @apply text-caption text-red-400;
+  }
+
+  .create-playlist-footer {
+    @apply flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3 sm:px-5;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .create-playlist-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-pill px-4 py-2.5 text-label font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .create-playlist-btn--ghost {
+    @apply text-subdued hover:bg-white/10 hover:text-content;
+  }
+
+  .create-playlist-btn--primary {
+    @apply bg-accent text-base hover:bg-accent-hover active:bg-accent-press;
+  }
+
+  .mobile-quick-tile {
+    @apply relative flex h-16 min-w-0 items-center overflow-hidden rounded-card bg-elevated text-left transition-colors duration-200 active:bg-elevated-hover;
+  }
+
+  .mobile-quick-tile__art {
+    @apply h-16 w-16 shrink-0 rounded-l-card rounded-r-none;
+  }
+
+  .mobile-quick-tile__label {
+    @apply line-clamp-2 flex-1 px-2.5 text-label font-bold leading-tight text-content;
+  }
+
+  .mobile-quick-tile__play {
+    @apply absolute bottom-1.5 right-1.5;
+  }
+
+  .mobile-carousel-section {
+    @apply mt-6;
+    touch-action: auto;
+  }
+
+  .mobile-carousel-section__head {
+    @apply mb-3 flex items-baseline justify-between px-4;
+  }
+
+  .mobile-carousel-section__title {
+    @apply text-body font-bold text-content;
+  }
+
+  .mobile-carousel-section__link {
+    @apply text-label font-bold text-subdued transition-colors active:text-content;
+  }
+
+  .mobile-carousel-scroll {
+    @apply flex gap-2.5 overflow-x-auto px-4 pb-1;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: 1rem;
+    scrollbar-width: none;
+  }
+
+  .mobile-carousel-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-carousel-card {
+    width: 6.5rem;
+    @apply shrink-0 snap-start text-left;
+    scroll-snap-align: start;
+  }
+
+  .mobile-carousel-card--artist {
+    width: 4.75rem;
+  }
+
+  .tap-surface {
+    touch-action: auto;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
+
+  .mobile-carousel-card__art-wrap {
+    @apply relative mb-2.5 aspect-square w-full;
+  }
+
+  .mobile-carousel-card__art {
+    @apply h-full w-full rounded-card shadow-card;
+  }
+
+  .mobile-carousel-card__art--artist {
+    @apply rounded-full;
+  }
+
+  .mobile-carousel-card--artist .mobile-carousel-card__title {
+    @apply text-center text-[11px] leading-tight;
+  }
+
+  .mobile-carousel-card--artist .mobile-carousel-card__subtitle {
+    @apply hidden;
+  }
+
+  .mobile-carousel-card__play {
+    @apply absolute bottom-1.5 right-1.5;
+  }
+
+  .mobile-carousel-card__title {
+    @apply line-clamp-2 text-label font-semibold leading-snug text-content;
+  }
+
+  .mobile-carousel-card__subtitle {
+    @apply mt-1 line-clamp-1 text-caption text-subdued;
+  }
+
+  .mobile-carousel-card--active .mobile-carousel-card__art {
+    @apply ring-2 ring-white/70;
+  }
+
+  .mobile-quick-tile--active {
+    @apply ring-1 ring-white/45;
+  }
+
+  .mobile-drawer-header {
+    padding-top: env(safe-area-inset-top, 0px);
+    min-height: calc(3rem + env(safe-area-inset-top, 0px));
+    @apply flex shrink-0 items-end justify-between border-b border-line px-4 pb-3;
+  }
+
+  /* Frosted, not blacked out. A flat 60% black scrim throws away the ambient
+     wash entirely and makes the drawer read as a modal over a dead page;
+     blurring the backdrop keeps the album colour alive behind it. */
+  .mobile-drawer-backdrop {
+    @apply absolute inset-0 z-40 transition-opacity duration-300;
+    background: rgba(0, 0, 0, 0.32);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    touch-action: none;
+  }
+
+  .mobile-drawer-panel {
+    @apply glass glass-panel absolute inset-y-0 left-0 z-50 flex w-[min(100%,360px)] max-w-full flex-col shadow-card transition-transform duration-300 ease-out;
+    touch-action: pan-y;
+  }
+
+  .mobile-fullscreen {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* --- Auth / login scene --- */
+  .auth-scene {
+    background: linear-gradient(
+      165deg,
+      #030712 0%,
+      #0c1a2e 28%,
+      #0a1628 55%,
+      #020617 78%,
+      #000000 100%
+    );
+  }
+
+  .auth-orb {
+    @apply pointer-events-none absolute rounded-full;
+    filter: blur(72px);
+  }
+
+  .auth-orb-a {
+    top: -8%;
+    left: -18%;
+    width: min(85vw, 420px);
+    height: min(50vh, 380px);
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.42) 0%, transparent 68%);
+    animation: auth-float-a 9s ease-in-out infinite;
+  }
+
+  .auth-orb-b {
+    right: -22%;
+    bottom: 8%;
+    width: min(80vw, 360px);
+    height: min(45vh, 320px);
+    background: radial-gradient(circle, rgba(14, 165, 233, 0.32) 0%, transparent 70%);
+    animation: auth-float-b 11s ease-in-out infinite;
+  }
+
+  .auth-orb-c {
+    top: 38%;
+    left: 50%;
+    width: min(60vw, 280px);
+    height: min(30vh, 220px);
+    transform: translateX(-50%);
+    background: radial-gradient(circle, rgba(125, 211, 252, 0.18) 0%, transparent 72%);
+    animation: auth-float-c 13s ease-in-out infinite;
+  }
+
+  @keyframes auth-float-a {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      opacity: 0.75;
+    }
+    50% {
+      transform: translate(4%, 6%) scale(1.06);
+      opacity: 1;
+    }
+  }
+
+  @keyframes auth-float-b {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      opacity: 0.65;
+    }
+    50% {
+      transform: translate(-5%, -4%) scale(1.08);
+      opacity: 0.95;
+    }
+  }
+
+  @keyframes auth-float-c {
+    0%,
+    100% {
+      opacity: 0.4;
+    }
+    50% {
+      opacity: 0.7;
+    }
+  }
+
+  .auth-glass-card {
+    -webkit-backdrop-filter: blur(24px) saturate(1.35);
+    backdrop-filter: blur(24px) saturate(1.35);
+    border: 1px solid rgba(125, 211, 252, 0.22);
+    background: linear-gradient(
+      145deg,
+      rgba(186, 230, 253, 0.12) 0%,
+      rgba(24, 28, 36, 0.78) 42%,
+      rgba(12, 14, 18, 0.88) 100%
+    );
+    box-shadow:
+      0 12px 40px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+      0 1px 0 rgba(255, 255, 255, 0.1) inset;
+  }
+
+  .auth-primary-btn {
+    background: linear-gradient(145deg, #bae6fd 0%, #38bdf8 45%, #0284c7 100%);
+    @apply font-bold text-sky-950 shadow-card transition-all duration-200;
+  }
+
+  .auth-primary-btn:not(:disabled):hover {
+    background: linear-gradient(145deg, #e0f2fe 0%, #38bdf8 55%, #0369a1 100%);
+    @apply scale-[1.02];
+  }
+
+  .auth-primary-btn:disabled {
+    @apply cursor-not-allowed opacity-45;
+  }
+
+  .auth-input {
+    @apply w-full rounded-card border border-white/10 bg-white/5 px-4 py-3 text-body text-content placeholder:text-muted backdrop-blur-sm transition-colors focus:border-sky-400/50 focus:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-sky-400/25;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-orb-a,
+    .auth-orb-b,
+    .auth-orb-c {
+      animation: none;
+    }
+  }
+
+  .play-btn-sky {
+    background: linear-gradient(145deg, #e0f2fe 0%, #7dd3fc 38%, #38bdf8 72%, #0284c7 100%);
+    @apply text-white shadow-card;
+  }
+
+  .play-btn-sky:hover {
+    background: linear-gradient(145deg, #bae6fd 0%, #38bdf8 55%, #0369a1 100%);
+  }
+
+  /* Sleek glass play control for card/tile hovers */
+  /*
+   * Play / pause lens over track tiles — the same optics as the desktop home
+   * button.
+   *
+   * This was a near-opaque sky gradient (alpha .85–.92), so the backdrop-filter
+   * under it had nothing left to show and it read as a solid blue disc with a
+   * drawn white border. A lens has to let the artwork through: white-dominant
+   * fill at low alpha, a whisper of Audra blue to stay on-brand, and a filter
+   * that over-saturates so the cover's own colour concentrates inside the disc.
+   * Legibility comes from the icon's shadow and the rim now, not from an opaque
+   * fill. The hard 1px border is gone — an inset highlight reads as light on a
+   * bevel, a border reads as a drawn outline.
+   *
+   * Two-class form so it beats the hook's .glass--refract regardless of order.
+   * On Chromium useLiquidGlass swaps the backdrop-filter below for real Snell
+   * refraction; this declaration is the cross-engine fallback.
+   */
+  .play-btn-glass,
+  .play-btn-glass.glass--refract {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.30) 0%,
+      rgba(125, 211, 252, 0.14) 52%,
+      rgba(255, 255, 255, 0.12) 100%
+    );
+    -webkit-backdrop-filter: blur(6px) saturate(190%) brightness(1.1);
+    backdrop-filter: blur(6px) saturate(190%) brightness(1.1);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+      0 4px 14px rgba(0, 0, 0, 0.32);
+    @apply text-white;
+  }
+
+  .play-btn-glass:hover,
+  .play-btn-glass.glass--refract:hover {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.40) 0%,
+      rgba(125, 211, 252, 0.20) 52%,
+      rgba(255, 255, 255, 0.18) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.62),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.16),
+      0 6px 20px rgba(0, 0, 0, 0.38);
+  }
+
+  .audra-logo-wrap {
+    @apply relative inline-flex items-center justify-center;
+  }
+
+  .audra-logo-ring {
+    @apply pointer-events-none absolute inset-0 rounded-full;
+    border: 1.5px solid rgba(125, 211, 252, 0.55);
+    box-shadow:
+      0 0 10px rgba(56, 189, 248, 0.45),
+      0 0 22px rgba(56, 189, 248, 0.25);
+    animation: audra-breathe 3.2s ease-in-out infinite;
+  }
+
+  @keyframes audra-breathe {
+    0%,
+    100% {
+      opacity: 0.45;
+      transform: scale(1);
+      border-color: rgba(125, 211, 252, 0.4);
+      box-shadow:
+        0 0 8px rgba(56, 189, 248, 0.3),
+        0 0 18px rgba(56, 189, 248, 0.15);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.18);
+      border-color: rgba(186, 230, 253, 0.85);
+      box-shadow:
+        0 0 16px rgba(125, 211, 252, 0.75),
+        0 0 32px rgba(56, 189, 248, 0.45),
+        0 0 48px rgba(14, 165, 233, 0.2);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .audra-logo-ring {
+      animation: none;
+      opacity: 0.7;
+      transform: scale(1.08);
+    }
+  }
+
+  /*
+   * Reveal for the play control on cards.
+   *
+   * The wrapper slides and scales but NEVER fades. Opacity below 1 on an
+   * ancestor makes it the "Backdrop Root" (Filter Effects 2) for everything
+   * inside: the glass button's backdrop-filter can then only see the empty
+   * wrapper, so for the whole fade it rendered as a flat tint — and the moment
+   * opacity reached exactly 1 the root snapped back to the page and the real
+   * glass popped in. That was the visible "renders twice" on hover. Fading the
+   * child instead keeps the backdrop root where it belongs throughout.
+   */
+  .play-reveal {
+    @apply pointer-events-none invisible translate-y-1.5 scale-[0.88] transition-all duration-200 ease-smooth;
+    @apply group-hover:pointer-events-auto group-hover:visible group-hover:translate-y-0 group-hover:scale-100;
+  }
+
+  .play-reveal > * {
+    opacity: 0;
+    transition: opacity 200ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .group:hover .play-reveal > *,
+  .play-reveal--active > *,
+  .play-reveal > *:focus-visible {
+    opacity: 1;
+  }
+
+  /* Touch: only the active track shows play/pause — tap the card to start */
+  .play-reveal--active {
+    @apply pointer-events-auto visible translate-y-0 scale-100;
+  }
+
+  .touch-target {
+    @apply min-h-[44px] min-w-[44px];
+  }
+
+  /* --- "Love note" easter-egg background (single targeted profile) --- */
+  @keyframes heart-bob {
+    0%,
+    100% {
+      transform: translateY(0) rotate(var(--heart-rot, 0deg));
+    }
+    50% {
+      transform: translateY(-16px) rotate(var(--heart-rot, 0deg));
+    }
+  }
+  @keyframes heart-twinkle {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 0.85;
+    }
+  }
+  .love-heart {
+    animation:
+      heart-bob var(--heart-dur, 5s) ease-in-out infinite,
+      heart-twinkle var(--heart-dur, 5s) ease-in-out infinite;
+    animation-delay: var(--heart-delay, 0s);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .love-heart {
+      animation: none;
+      opacity: 0.5;
+    }
+  }
+
+  /* ==================================================================== */
+  /* Visualizer                                                            */
+  /* ==================================================================== */
+
+  /* --- Static fallback (no WebGL2, disabled, or a crashed scene) -------- */
+  .viz-fallback {
+    background-color: #050505;
+    background-size: cover;
+  }
+
+  .viz-fallback--breathe {
+    animation: viz-breathe 14s ease-in-out infinite;
+  }
+
+  @keyframes viz-breathe {
+    0%,
+    100% {
+      filter: saturate(0.9) brightness(0.92);
+      transform: scale(1);
+    }
+    50% {
+      filter: saturate(1.1) brightness(1.06);
+      transform: scale(1.035);
+    }
+  }
+
+  /* Scrim over the canvas so overlaid controls keep their contrast. Two
+     stops rather than a flat wash: the middle of the frame stays clear, the
+     top and bottom (where the chrome lives) darken. */
+  .viz-scrim {
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0) 26%),
+      linear-gradient(0deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 40%);
+  }
+
+  /* Album art with an audio-reactive halo. --pulse is written directly by
+     useAudioPulse; it is unset until an engine is live, and the fallbacks
+     below keep the art looking correct in that case. */
+  .viz-art {
+    position: relative;
+    border-radius: 8px;
+    transform: scale(calc(1 + var(--pulse, 0) * 0.018));
+    box-shadow:
+      0 18px 48px rgba(0, 0, 0, 0.6),
+      0 0 calc(24px + var(--pulse, 0) * 60px)
+        rgba(255, 255, 255, calc(0.04 + var(--glow, 0) * 0.13));
+    transition: transform 90ms linear;
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .viz-art {
+      transform: none;
+      transition: none;
+    }
+    .viz-fallback--breathe {
+      animation: none;
+    }
+  }
+
+  /* --- Shared controls -------------------------------------------------- */
+  .viz-icon-btn {
+    @apply flex h-9 w-9 items-center justify-center rounded-pill text-subdued transition-colors;
+    background: rgba(255, 255, 255, 0.07);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    backdrop-filter: blur(16px) saturate(1.3);
+  }
+
+  .viz-icon-btn:hover {
+    @apply text-content;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .viz-icon-btn--active {
+    @apply text-content;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .viz-switcher {
+    @apply inline-flex items-center gap-1 rounded-pill p-1;
+    background: rgba(10, 10, 10, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+
+  .viz-switcher__item {
+    @apply inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-caption font-semibold text-subdued transition-all duration-200;
+    min-height: 32px;
+  }
+
+  .viz-switcher--compact .viz-switcher__item {
+    @apply px-2;
+    min-width: 36px;
+    min-height: 36px;
+    justify-content: center;
+  }
+
+  .viz-switcher__item:hover {
+    @apply text-content;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .viz-switcher__item--active {
+    @apply text-content;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .viz-menu {
+    @apply absolute right-0 z-20 mt-2 w-64 overflow-hidden rounded-card p-1.5 shadow-card;
+    top: 100%;
+    background: rgba(18, 18, 18, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  .viz-menu__label {
+    @apply px-2.5 pb-1 pt-1.5 text-caption font-semibold uppercase tracking-wide text-muted;
+  }
+
+  .viz-menu__item {
+    @apply flex w-full items-center gap-2.5 rounded-card px-2.5 py-2 text-left transition-colors;
+  }
+
+  .viz-menu__item:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .viz-menu__check {
+    @apply flex h-4 w-4 shrink-0 items-center justify-center text-accent;
+  }
+
+  .viz-menu__divider {
+    @apply my-1.5 h-px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .viz-menu__stats {
+    @apply px-2.5 pb-1.5 pt-1 text-caption tabular-nums text-muted;
+  }
+
+  .viz-stats {
+    @apply rounded-pill px-3 py-1.5 text-caption tabular-nums text-subdued;
+    background: rgba(10, 10, 10, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  /* --- Desktop fullscreen surface --------------------------------------- */
+  .viz-fullscreen {
+    @apply fixed inset-0 z-[100] overflow-hidden bg-black;
+  }
+
+  .viz-fullscreen--idle {
+    cursor: none;
+  }
+
+  .viz-chrome {
+    @apply pointer-events-none absolute inset-x-0 z-10 flex items-center gap-4 px-6 transition-all duration-500 ease-smooth;
+  }
+
+  .viz-chrome > * {
+    pointer-events: auto;
+  }
+
+  .viz-chrome--top {
+    @apply top-0 justify-between pt-5;
+  }
+
+  .viz-chrome--bottom {
+    @apply bottom-0 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-end gap-6 pb-7 pt-16;
+    background: linear-gradient(0deg, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0) 100%);
+  }
+
+  .viz-chrome--hidden {
+    @apply pointer-events-none opacity-0;
+    transform: translateY(12px);
+  }
+
+  .viz-chrome--hidden > * {
+    pointer-events: none;
+  }
+
+  .viz-nowplaying {
+    @apply flex min-w-0 items-center gap-3.5;
+  }
+
+  .viz-nowplaying .viz-art {
+    @apply h-[72px] w-[72px] shrink-0;
+  }
+
+  .viz-transport {
+    @apply flex flex-col items-center gap-3;
+  }
+
+  .viz-aux {
+    @apply flex items-center justify-end gap-2;
+  }
+
+  /* --- Mobile now-playing surface --------------------------------------- */
+  .viz-np {
+    @apply absolute inset-0 z-50 flex flex-col overflow-hidden bg-base;
+  }
+
+  .viz-np__canvas {
+    @apply pointer-events-none;
+  }
+
+  .viz-np__header {
+    @apply relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 py-2;
+  }
+
+  .viz-np__body {
+    @apply relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-6 pb-4;
+  }
+
+  .viz-np__art-btn {
+    @apply w-full max-w-[19rem] shrink;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .viz-np__art {
+    @apply aspect-square w-full;
+  }
+
+  .viz-np__meta {
+    @apply w-full max-w-sm text-center;
+  }
+
+  .viz-np__controls {
+    @apply flex w-full max-w-sm flex-col items-center gap-5;
+  }
+
+  /* Immersive mode: hand the screen to the physics. The artwork shrinks and
+     dims rather than disappearing, so there is still an obvious thing to tap
+     to get back. */
+  .viz-np--immersive .viz-np__header,
+  .viz-np--immersive .viz-np__meta,
+  .viz-np--immersive .viz-np__controls {
+    @apply pointer-events-none opacity-0;
+  }
+
+  .viz-np--immersive .viz-np__art-btn {
+    @apply max-w-[8rem] opacity-40;
+  }
+
+  .viz-np__header,
+  .viz-np__meta,
+  .viz-np__controls,
+  .viz-np__art-btn {
+    @apply transition-all duration-500 ease-smooth;
+  }
+
+  /* --- Desktop now-playing panel ---------------------------------------- */
+  .viz-panel {
+    @apply relative aspect-square w-full overflow-hidden rounded-card;
+    background: #0a0a0a;
+  }
+
+  .viz-panel__canvas {
+    @apply absolute inset-0;
+  }
+
+  .viz-panel__art {
+    @apply absolute left-1/2 top-1/2 w-[62%];
+    aspect-ratio: 1 / 1;
+    transform: translate(-50%, -50%) scale(calc(1 + var(--pulse, 0) * 0.018));
+  }
+
+  /* With the ambient stage off the panel goes back to a plain full-bleed cover. */
+  .viz-panel:not(:has(.viz-panel__canvas)) .viz-panel__art {
+    @apply w-full;
+    transform: translate(-50%, -50%);
+  }
+
+  .viz-panel__toggle {
+    @apply absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-pill text-subdued opacity-0 transition-all duration-200;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .viz-panel:hover .viz-panel__toggle,
+  .viz-panel__toggle:focus-visible {
+    @apply opacity-100;
+  }
+
+  .viz-panel__toggle:hover {
+    @apply text-content;
+    background: rgba(0, 0, 0, 0.75);
+  }
+
+  @media (hover: none) {
+    .viz-panel__toggle {
+      @apply opacity-100;
+    }
+  }
+
+  /* --- Player bar reactive edge ----------------------------------------- */
+  /* A single hairline of light along the top of the bar. --glow is unset
+     until a visualizer has run, so this is invisible by default. */
+  .player-bar {
+    position: relative;
+  }
+
+  /* Audio pulse on the top edge. This used to own ::before, which is the
+     glass rim layer — so at rest (--glow 0) the player bar had no rim at all.
+     As an inset line in the shadow stack it pulses without taking the rim. */
+  .player-bar {
+    box-shadow:
+      0 18px 48px rgba(0, 0, 0, 0.32),
+      inset 0 1px 14px rgba(255, 255, 255, 0.028),
+      inset 0 1px 0 rgba(125, 211, 252, calc(var(--glow, 0) * 0.6)),
+      inset 0 2px 10px rgba(125, 211, 252, calc(var(--glow, 0) * 0.14));
+  }
+
+  .slider-thumb {
+    @apply opacity-0 transition-opacity group-hover/slider:opacity-100 peer-focus-visible:opacity-100;
+  }
+
+  @media (hover: none) {
+    .slider-thumb {
+      @apply opacity-100;
+    }
+
+    /* Track rows: single-tap play — show play icon, hide track number. */
+    .track-row-index {
+      display: none;
+    }
+    .track-row-play {
+      display: block !important;
+    }
+    .track-row-action {
+      opacity: 1 !important;
+    }
+    .track-row {
+      min-height: 52px;
+    }
+  }
+}
+
+@layer utilities {
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  /* ── "Pick the right recording" dialog ─────────────────────────────────
+     Mirrors the create-playlist modal: bottom sheet on mobile, centred card
+     on desktop, same scrim and radii so it reads as one system. */
+  .version-picker-root {
+    @apply fixed z-[80] flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-4;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    width: var(--vvw, 100%);
+    height: var(--vvh, 100dvh);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .version-picker-dialog {
+    @apply flex max-h-[min(92dvh,680px)] w-full max-w-lg flex-col overflow-hidden rounded-t-card bg-panel shadow-card sm:max-h-[min(88dvh,640px)] sm:rounded-card;
+  }
+
+  .version-picker-header {
+    @apply flex shrink-0 items-start gap-3 border-b border-line px-4 py-4 sm:px-5;
+  }
+
+  .version-picker-title {
+    @apply text-title font-bold text-content;
+  }
+
+  .version-picker-subtitle {
+    @apply mt-1 text-caption text-subdued;
+  }
+
+  .version-picker-close {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-subdued transition-colors hover:bg-white/10 hover:text-content;
+  }
+
+  .version-picker-body {
+    @apply flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-3 sm:px-4;
+  }
+
+  .version-picker-empty {
+    @apply flex flex-col items-center justify-center gap-2 py-10 text-center text-caption text-subdued;
+  }
+
+  .version-picker-option {
+    @apply flex w-full items-center gap-3 rounded-card border border-transparent bg-surface/60 p-2 text-left transition-colors;
+    @apply hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30;
+    @apply disabled:opacity-60;
+  }
+
+  .version-picker-option--current {
+    @apply border-accent/60 bg-accent/10;
+  }
+
+  .version-picker-thumb {
+    @apply h-12 w-[68px] shrink-0 rounded-tile object-cover;
+    background-color: rgb(255 255 255 / 0.06);
+  }
+
+  .version-picker-option-title {
+    @apply line-clamp-1 text-label font-semibold text-content;
+  }
+
+  .version-picker-option-meta {
+    @apply line-clamp-1 text-caption text-subdued;
+  }
+
+  .version-picker-tags {
+    @apply mt-1 flex flex-wrap items-center gap-1;
+  }
+
+  .version-picker-tag {
+    @apply inline-flex items-center gap-1 rounded-pill bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-subdued;
+  }
+
+  .version-picker-tag--good {
+    @apply bg-emerald-500/20 text-emerald-300;
+  }
+
+  .version-picker-tag--warn {
+    @apply bg-amber-500/20 text-amber-300;
+  }
+
+  .version-picker-tag--rec {
+    @apply bg-accent/25 text-content;
+  }
+
+  .version-picker-error {
+    @apply mt-1 px-1 text-caption text-red-400;
+  }
+
+
+  /* Spotify-style explicit mark: a muted square that sits inline with the
+     title without competing with it. */
+  .explicit-badge {
+    @apply inline-flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[3px] bg-white/25 text-[9px] font-bold leading-none text-black/80 align-middle;
+  }
+
+
+  /* ── Lyrics ────────────────────────────────────────────────────────────
+     The active line is bright and slightly larger; sung lines dim, upcoming
+     lines are muted. Tapping any line seeks to it. */
+  .lyrics-empty {
+    @apply flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center text-caption text-subdued;
+  }
+
+  .lyrics-synced {
+    @apply flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 py-4;
+    scrollbar-width: none;
+  }
+  .lyrics-synced::-webkit-scrollbar { display: none; }
+  .lyrics-synced--screen {
+    @apply gap-2 px-2 text-center;
+  }
+
+  .lyrics-line {
+    @apply w-full rounded-md px-2 py-1 text-left text-body font-semibold leading-snug text-subdued/60 transition-all duration-300;
+  }
+  .lyrics-synced--screen .lyrics-line {
+    @apply text-center text-lg;
+  }
+  .lyrics-line:hover { @apply bg-white/5 text-content; }
+  .lyrics-line--past { @apply text-subdued/40; }
+  .lyrics-line--active {
+    @apply scale-[1.02] text-content;
+    text-shadow: 0 0 18px rgb(255 255 255 / 0.25);
+  }
+  .lyrics-synced--screen .lyrics-line--active { @apply text-xl; }
+
+  .lyrics-plain {
+    @apply min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-4 text-body leading-relaxed text-content/90;
+  }
+  .lyrics-plain--screen { @apply text-center; }
+
+  .viz-np__lyrics {
+    @apply min-h-0 w-full flex-1;
+    max-height: 46vh;
+  }
+
+
+  .lyrics-wrap { @apply flex min-h-0 flex-1 flex-col; }
+  .lyrics-sync-bar {
+    @apply flex shrink-0 items-center justify-between px-2 pb-1 pt-1;
+  }
+  .lyrics-sync-label {
+    @apply text-[10px] font-bold uppercase tracking-[0.12em] text-subdued;
+  }
+  .lyrics-nudge {
+    @apply flex items-center gap-1 rounded-pill bg-white/5 p-0.5;
+  }
+  .lyrics-nudge-btn {
+    @apply flex h-6 w-6 items-center justify-center rounded-pill text-subdued transition-colors hover:bg-white/10 hover:text-content;
+  }
+  .lyrics-nudge-val {
+    @apply min-w-[42px] text-center text-[11px] font-semibold tabular-nums text-subdued;
+  }
+
+
+  /* ── Device picker ─────────────────────────────────────────────────────
+     Same sheet-on-mobile / card-on-desktop shape as the other dialogs. */
+  .device-picker-root {
+    @apply fixed z-[85] flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-4;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    width: var(--vvw, 100%);
+    height: var(--vvh, 100dvh);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .device-picker-dialog {
+    @apply flex max-h-[min(88dvh,560px)] w-full max-w-md flex-col overflow-hidden rounded-t-card bg-panel shadow-card sm:rounded-card;
+  }
+  .device-picker-header {
+    @apply flex shrink-0 items-start gap-3 border-b border-line px-4 py-4;
+  }
+  .device-picker-title { @apply text-title font-bold text-content; }
+  .device-picker-subtitle { @apply mt-1 text-caption text-subdued; }
+  .device-picker-close {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-subdued transition-colors hover:bg-white/10 hover:text-content;
+  }
+  .device-picker-body {
+    @apply flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3;
+  }
+  .device-picker-section {
+    @apply mt-2 px-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted;
+  }
+  .device-picker-hint {
+    @apply px-2 py-6 text-center text-caption leading-relaxed text-subdued;
+  }
+
+  .device-row {
+    @apply flex w-full items-center gap-3 rounded-card p-2.5 text-left transition-colors;
+  }
+  .device-row--current { @apply bg-accent/10; }
+  .device-row--action {
+    @apply hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 disabled:opacity-50;
+  }
+  .device-row--offline { @apply opacity-45; }
+  .device-row__icon {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-white/10 text-subdued;
+  }
+  .device-row__icon--active { @apply bg-accent/20 text-audra; }
+  .device-row__name { @apply line-clamp-1 text-label font-semibold text-content; }
+  .device-row__meta { @apply line-clamp-1 text-caption text-subdued; }
+  .device-pip {
+    @apply absolute right-1 top-1 h-1.5 w-1.5 rounded-pill bg-emerald-400;
+    box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35);
+  }
+
+  .device-row__dot {
+    @apply h-2 w-2 shrink-0 rounded-pill bg-emerald-400;
+  }
+
+  /* Live playback indicator. Animation is the whole point — a static glyph
+     cannot distinguish "this device is playing" from "this device is selected"
+     at a glance, which is the one thing the list has to answer. */
+  .device-bars {
+    @apply flex h-4 shrink-0 items-end gap-[2px];
+  }
+  .device-bars i {
+    @apply w-[3px] rounded-pill bg-audra;
+    height: 40%;
+    animation: device-bar 900ms ease-in-out infinite;
+  }
+  .device-bars i:nth-child(2) { animation-delay: 150ms; }
+  .device-bars i:nth-child(3) { animation-delay: 300ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .device-bars i { animation: none; height: 70%; }
+  }
+
+  /* ── "Playing on <device>" banner ──────────────────────────────────────
+     The floating variant hovers just above the desktop player bar, close
+     enough to read as part of it without stealing a row from the layout. */
+  .remote-banner {
+    @apply flex items-center gap-2 rounded-pill border border-accent/30 bg-accent/15 px-3 py-1.5 text-caption font-semibold text-audra backdrop-blur-md;
+  }
+  .remote-banner--floating {
+    @apply absolute bottom-[calc(100%+8px)] right-2 z-10 shadow-card;
+    animation: remote-banner-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .remote-banner--stale {
+    @apply border-amber-400/30 bg-amber-400/15 text-amber-300;
+  }
+  .remote-banner__icon { @apply flex shrink-0 items-center; }
+  .remote-banner__text { @apply line-clamp-1 min-w-0 flex-1; }
+  .remote-banner__action {
+    @apply shrink-0 rounded-pill bg-white/10 px-2.5 py-1 text-[11px] font-bold text-content transition-colors hover:bg-white/20;
+  }
+
+  @keyframes device-bar {
+    0%, 100% { height: 30%; }
+    50% { height: 100%; }
+  }
+  @keyframes remote-banner-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+}
+
+
+@layer components {
+  /* ------------------------------------------------------------------ *
+   * Glass lens (lib/glass/lens): a play button over album art renders
+   * the art through a refracting glass shader. Once the lens has drawn,
+   * the CSS material underneath steps aside — only the drop shadow stays,
+   * because the lens is the glass.
+   * ------------------------------------------------------------------ */
+  .glass-lens-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .play-btn-glass.glass--lens,
+  .play-btn-glass.glass--lens:hover,
+  .play-btn-glass.glass--lens.glass--refract {
+    background: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  }
+
+  .play-btn-glass.glass--lens::after,
+  .play-btn-glass.glass--lens::before {
+    display: none;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Interactive glass. Apple's controls GROW when pressed (they never
+   * shrink) on an underdamped spring, and light up from the touch point.
+   * --glass-press-x/y are set by lib/glass/light.ts on pointerdown.
+   * ------------------------------------------------------------------ */
+  .glass-button {
+    transition:
+      transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 200ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .glass-button:active {
+    transform: scale(1.07);
+  }
+
+  .glass-button.glass:active,
+  .glass-button.glass--refract:active {
+    background:
+      radial-gradient(
+        circle at var(--glass-press-x, 50%) var(--glass-press-y, 50%),
+        rgba(255, 255, 255, 0.24) 0%,
+        rgba(255, 255, 255, 0.08) 45%,
+        rgba(255, 255, 255, 0) 75%
+      ),
+      linear-gradient(
+        165deg,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.05) 52%,
+        rgba(255, 255, 255, 0.09) 100%
+      );
+  }
+
+  .play-btn-glass:not(.glass--lens):active {
+    background:
+      radial-gradient(
+        circle at var(--glass-press-x, 50%) var(--glass-press-y, 50%),
+        rgba(255, 255, 255, 0.34) 0%,
+        rgba(255, 255, 255, 0) 70%
+      ),
+      linear-gradient(
+        165deg,
+        rgba(255, 255, 255, 0.36) 0%,
+        rgba(125, 211, 252, 0.18) 52%,
+        rgba(255, 255, 255, 0.16) 100%
+      );
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Accessibility, per Apple's own adaptations of the material.
+   * ------------------------------------------------------------------ */
+  @media (prefers-reduced-transparency: reduce) {
+    .glass,
+    .glass--refract,
+    .glass-panel,
+    .glass-content,
+    .glass-field,
+    .glass-dock,
+    .glass-button.glass,
+    .play-btn-glass {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(26, 26, 31) !important;
+    }
+    .glass-sticky::before {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(26, 26, 31) !important;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .glass {
+      --glass-rim: 2.2;
+      outline: 1px solid rgba(255, 255, 255, 0.28);
+      outline-offset: -1px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-button,
+    .glass-button:active {
+      transition: none;
+      transform: none;
+    }
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------------------ *
+   * Shader glass on surfaces over live content (useGlassSurface). The
+   * canvas sits behind the element's content (z-index -1 inside the
+   * element's own stacking context) and paints the bevel, rims, specular
+   * and Fresnel, so the CSS hairline rim and baked specular step aside
+   * once it has drawn. The backdrop blur stays with backdrop-filter.
+   * ------------------------------------------------------------------ */
+  .glass-surface-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .glass--shader {
+    isolation: isolate;
+  }
+
+  .glass--shader::before,
+  .glass--shader.glass--mapped::after {
+    display: none;
+  }
+
+  /* The field keeps its focus ring; the bevel replaces its drawn hairlines. */
+  .glass-field.glass--shader {
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+  }
+  .glass-field.glass--shader:focus-within {
+    box-shadow:
+      inset 0 1px 3px rgba(0, 0, 0, 0.22),
+      0 0 0 3px rgba(125, 211, 252, 0.16);
+  }
+
+  .play-btn-glass.glass--shader:not(.glass--lens),
+  .play-btn-glass.glass--shader:not(.glass--lens):hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  }
+}
+
+@layer components {
+  /* ------------------------------------------------------------------ *
+   * Liked-song tiles: liquid glass tinted by each tile's *own* cover
+   * (TileGlass), not by whatever is playing. The tile's flat fill steps
+   * aside; the glass layer sits at z-index -1 in the tile's own stacking
+   * context, under the art and the title.
+   * ------------------------------------------------------------------ */
+  .quick-access-tile.quick-access-tile--glass,
+  .quick-access-tile.quick-access-tile--glass:hover,
+  .mobile-quick-tile.quick-access-tile--glass,
+  .mobile-quick-tile.quick-access-tile--glass:active {
+    isolation: isolate;
+    background-color: transparent;
+    transition: transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  /* Interactive glass grows, never shrinks. */
+  .quick-access-tile.quick-access-tile--glass:active,
+  .mobile-quick-tile.quick-access-tile--glass:active {
+    transform: scale(1.015);
+  }
+
+  .quick-access-tile--glass .text-label,
+  .quick-access-tile--glass .mobile-quick-tile__label {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+  .tile-glass {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    isolation: isolate;
+    /* The old flat fill, so a tile whose palette is still decoding looks
+       exactly as it used to rather than empty. */
+    background: rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    backdrop-filter: blur(14px) saturate(170%);
+  }
+
+  .tile-glass__tint,
+  .tile-glass__liquid {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  /* The cover's primary bleeds out of the art edge and runs into its
+     secondary, then a whisper of accent at the far end. Alphas are high
+     because legibleTint has already capped each colour's luminance for
+     white text; the dark base underneath is what keeps it glass, not paint. */
+  .tile-glass__tint {
+    inset: 0;
+    z-index: -3;
+    border-radius: inherit;
+    opacity: 0;
+    background:
+      linear-gradient(
+        95deg,
+        rgb(var(--tg-a, 40 40 48) / 0.82) 0%,
+        rgb(var(--tg-a, 40 40 48) / 0.62) 24%,
+        rgb(var(--tg-b, 40 40 48) / 0.5) 68%,
+        rgb(var(--tg-c, 40 40 48) / 0.42) 100%
+      ),
+      rgba(10, 10, 14, 0.3);
+    transition:
+      opacity 520ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      filter 240ms ease;
+  }
+
+  .tile-glass--ready .tile-glass__tint {
+    opacity: 1;
+  }
+
+  .group:hover .tile-glass__tint,
+  .group:focus-visible .tile-glass__tint {
+    filter: brightness(1.14) saturate(1.12);
+  }
+
+  /* The quirk: a soft drop of the cover's accent colour that drifts through
+     the glass while the tile is hovered or playing. Transform-only. */
+  .tile-glass__liquid {
+    top: -45%;
+    bottom: -45%;
+    left: -12%;
+    width: 52%;
+    z-index: -2;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--tg-c, 125 211 252) / 0.6),
+      rgb(var(--tg-c, 125 211 252) / 0)
+    );
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity 600ms ease;
+    animation: tile-liquid 9s ease-in-out infinite alternate;
+    animation-play-state: paused;
+  }
+
+  .tile-glass--ready .tile-glass__liquid {
+    opacity: 0.45;
+  }
+
+  .group:hover .tile-glass--ready .tile-glass__liquid,
+  .quick-access-tile--current .tile-glass--ready .tile-glass__liquid,
+  .mobile-quick-tile--active .tile-glass--ready .tile-glass__liquid {
+    opacity: 0.85;
+    animation-play-state: running;
+  }
+
+  /* Without the shader (no WebGL, or before it draws) the edge still reads. */
+  .tile-glass--ready:not(.glass--shader) {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile-glass__liquid {
+      animation: none;
+    }
+    .quick-access-tile.quick-access-tile--glass:active,
+    .mobile-quick-tile.quick-access-tile--glass:active {
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .tile-glass {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: rgb(22, 22, 27);
+    }
+    .tile-glass__liquid {
+      display: none;
+    }
+  }
+}
+
+@keyframes tile-liquid {
+  0% {
+    transform: translateX(8%) scale(0.9);
+  }
+  50% {
+    transform: translateX(100%) scale(1.15);
+  }
+  100% {
+    transform: translateX(185%) scale(0.95);
+  }
+}

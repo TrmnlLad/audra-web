@@ -1,0 +1,266 @@
+/**
+ * The Web Audio graph.
+ *
+ * Three rules govern this file, and breaking any of them breaks playback for
+ * every user of the app:
+ *
+ *  1. `createMediaElementSource()` may be called ONCE per element, ever. A
+ *     second call throws InvalidStateError. React 19 StrictMode double-invokes
+ *     effects in dev, so the guard is a module-level WeakMap rather than a ref.
+ *
+ *  2. Once the source exists, ALL audio routes through the graph. If the chain
+ *     does not terminate at `ctx.destination`, playback goes silent with no
+ *     error and no warning. The connection to destination is therefore made
+ *     before anything else can fail, and there is a rescue path that wires the
+ *     source straight to the destination if analyser setup throws.
+ *
+ *  3. An AudioContext starts suspended and can be suspended again by the OS
+ *     (iOS does this aggressively on screen lock). A suspended context with a
+ *     media-element source means SILENCE, so every plausible wake-up signal
+ *     resumes it. Resumes are event-driven — never polled from a rAF loop.
+ */
+
+import type { AnalyserSettings } from './types.ts'
+
+export interface AudioGraph {
+  readonly ctx: AudioContext
+  readonly analyser: AnalyserNode
+  readonly source: MediaElementAudioSourceNode
+  readonly element: HTMLAudioElement
+  /** Per-channel taps for stereo width. Null when they could not be built. */
+  readonly left: AnalyserNode | null
+  readonly right: AnalyserNode | null
+}
+
+/** Time-domain window for the stereo correlation. Small — no FFT is needed. */
+const STEREO_FFT_SIZE = 512
+
+type WindowWithLegacyAudio = Window &
+  typeof globalThis & { webkitAudioContext?: typeof AudioContext }
+
+const graphs = new WeakMap<HTMLAudioElement, AudioGraph>()
+/**
+ * Output volume, once an element feeds the graph. WebKit ignores
+ * `HTMLMediaElement.volume` for an element routed into Web Audio (Chromium
+ * applies it inside the source node), so on desktop Safari the volume slider
+ * did nothing once the visualizer had tapped the element. Volume therefore
+ * lives on a GainNode after the analyser on every engine, and the element
+ * itself stays at 1 — one code path, and the visualizer reads the signal at
+ * full level regardless of the listener's volume.
+ */
+const outputs = new WeakMap<HTMLAudioElement, GainNode>()
+const rejected = new WeakSet<HTMLAudioElement>()
+const guarded = new WeakSet<HTMLAudioElement>()
+
+// --- Gesture gating ---------------------------------------------------------
+
+let gestureSeen = false
+const gestureWaiters = new Set<() => void>()
+
+function markGesture(): void {
+  if (gestureSeen) return
+  gestureSeen = true
+  const waiters = Array.from(gestureWaiters)
+  gestureWaiters.clear()
+  for (const waiter of waiters) waiter()
+}
+
+if (typeof window !== 'undefined') {
+  const options = { capture: true, passive: true } as const
+  window.addEventListener('pointerdown', markGesture, options)
+  window.addEventListener('keydown', markGesture, options)
+  window.addEventListener('touchstart', markGesture, options)
+}
+
+/**
+ * Whether it is safe to build the graph yet.
+ *
+ * This gate exists because of an asymmetry that is easy to get wrong: an
+ * AudioContext starts *suspended*, and the moment
+ * `createMediaElementSource()` is called, all of the element's audio routes
+ * through the graph. A suspended graph does not pass audio, so building one
+ * before the context can be resumed does not merely delay the visualizer — it
+ * makes playback silent, with `currentTime` still advancing and no error
+ * anywhere.
+ *
+ * The desktop panel visualizer mounts on app load, well before any click, so
+ * this is not a hypothetical. We wait for a gesture (or for the element to be
+ * playing already, which implies one) and run the visualizer on synthesised
+ * frames until then.
+ */
+export function canStartAudioGraph(element: HTMLAudioElement): boolean {
+  return gestureSeen || !element.paused
+}
+
+/** Run `callback` on the first user gesture, or immediately if one has happened. */
+export function onFirstGesture(callback: () => void): () => void {
+  if (gestureSeen) {
+    callback()
+    return () => undefined
+  }
+  gestureWaiters.add(callback)
+  return () => {
+    gestureWaiters.delete(callback)
+  }
+}
+
+function createContext(): AudioContext | null {
+  const scope = window as WindowWithLegacyAudio
+  const Ctor = scope.AudioContext ?? scope.webkitAudioContext
+  if (!Ctor) return null
+  try {
+    return new Ctor()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Build (or return the existing) analysis graph for `element`.
+ *
+ * Returns null when Web Audio is unavailable or the element cannot be tapped.
+ * Callers must treat null as "run in synthetic mode", never as a fatal error —
+ * a visualizer that throws would unmount PlayerProvider and kill playback.
+ */
+export function getAudioGraph(
+  element: HTMLAudioElement,
+  settings: AnalyserSettings,
+): AudioGraph | null {
+  const existing = graphs.get(element)
+  if (existing) return existing
+  if (rejected.has(element)) return null
+
+  const ctx = createContext()
+  if (!ctx) {
+    rejected.add(element)
+    return null
+  }
+
+  let source: MediaElementAudioSourceNode
+  try {
+    source = ctx.createMediaElementSource(element)
+  } catch {
+    // Already tapped by something else, or the element is in a bad state.
+    // Nothing was rerouted, so audio is untouched.
+    rejected.add(element)
+    void ctx.close().catch(() => undefined)
+    return null
+  }
+
+  // From here on the element's audio flows through `source` and nowhere else.
+  // Getting to ctx.destination is now mandatory, so do it first.
+  let output: GainNode | null = null
+  try {
+    output = ctx.createGain()
+    output.gain.value = element.muted ? 0 : element.volume
+    output.connect(ctx.destination)
+    outputs.set(element, output)
+    element.volume = 1
+
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = settings.fftSize
+    analyser.minDecibels = settings.minDecibels
+    analyser.maxDecibels = settings.maxDecibels
+    // Smoothing is done downstream with proper time constants; letting the
+    // AnalyserNode pre-smooth would blunt the transients onset detection needs.
+    analyser.smoothingTimeConstant = 0
+
+    analyser.connect(output)
+    source.connect(analyser)
+
+    // Stereo taps are strictly optional decoration — build them only after the
+    // audible path above is complete, and never let a failure here matter.
+    let left: AnalyserNode | null = null
+    let right: AnalyserNode | null = null
+    try {
+      const splitter = ctx.createChannelSplitter(2)
+      const sink = ctx.createGain()
+      // Silent sink. A node that does not reach the destination is not
+      // guaranteed to be pulled by the graph at all, so the taps are routed to
+      // a zero gain rather than left dangling — inaudible, but always running.
+      sink.gain.value = 0
+
+      left = ctx.createAnalyser()
+      right = ctx.createAnalyser()
+      for (const node of [left, right]) {
+        node.fftSize = STEREO_FFT_SIZE
+        node.smoothingTimeConstant = 0
+        node.connect(sink)
+      }
+      source.connect(splitter)
+      splitter.connect(left, 0)
+      splitter.connect(right, 1)
+      sink.connect(ctx.destination)
+    } catch {
+      left = null
+      right = null
+    }
+
+    const graph: AudioGraph = { ctx, analyser, source, element, left, right }
+    graphs.set(element, graph)
+    installKeepAlive(graph)
+    return graph
+  } catch {
+    // Analyser setup failed after the element was rerouted. Restore audio by
+    // wiring the source straight through, and report no analysis available.
+    try {
+      source.connect(output ?? ctx.destination)
+    } catch {
+      // Nothing further we can do; the element is already rerouted.
+    }
+    rejected.add(element)
+    return null
+  }
+}
+
+/**
+ * Set playback volume (0..1) for `element`, wherever it is applied: on the
+ * graph's output gain once the element is tapped, on the element before that.
+ */
+export function setElementVolume(element: HTMLAudioElement, level: number): void {
+  const v = Math.max(0, Math.min(1, level))
+  const output = outputs.get(element)
+  if (!output) {
+    element.volume = v
+    return
+  }
+  if (element.volume !== 1) element.volume = 1
+  // A short ramp: stepping the gain while dragging the slider clicks audibly.
+  const now = output.context.currentTime
+  output.gain.cancelScheduledValues(now)
+  output.gain.setTargetAtTime(v, now, 0.012)
+}
+
+/** Resume the context if it is suspended. Safe to call repeatedly. */
+export function resumeGraph(graph: AudioGraph): void {
+  if (graph.ctx.state === 'running') return
+  void graph.ctx.resume().catch(() => undefined)
+}
+
+/**
+ * Wire up every signal that should wake a suspended context.
+ *
+ * A suspended context is not a degraded visualizer — it is silent playback, so
+ * this is a correctness requirement rather than a polish one.
+ */
+function installKeepAlive(graph: AudioGraph): void {
+  if (guarded.has(graph.element)) return
+  guarded.add(graph.element)
+
+  const wake = () => resumeGraph(graph)
+
+  graph.element.addEventListener('play', wake)
+  graph.element.addEventListener('playing', wake)
+  graph.ctx.addEventListener('statechange', () => {
+    // Only chase the context awake while the element actually wants to play;
+    // resuming under a user-initiated pause would fight the player.
+    if (graph.ctx.state === 'suspended' && !graph.element.paused) wake()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !graph.element.paused) wake()
+  })
+  // First gesture after construction, in case the graph was built before one.
+  const once = { once: true, passive: true } as const
+  window.addEventListener('pointerdown', wake, once)
+  window.addEventListener('keydown', wake, once)
+}

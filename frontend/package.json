@@ -1,0 +1,38 @@
+{
+  "name": "frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test:audio": "node --test tests/audio.test.ts",
+    "preview": "vite preview",
+    "preview:tunnel": "vite preview --host 0.0.0.0 --port 4173",
+    "test:glass": "node --test tests/glass.test.ts",
+    "test": "node --test tests/audio.test.ts tests/glass.test.ts tests/duration.test.ts tests/remote.test.ts tests/trackKeys.test.ts tests/searchOrder.test.ts tests/lens.test.ts",
+    "test:duration": "node --test tests/duration.test.ts"
+  },
+  "dependencies": {
+    "axios": "^1.18.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.21.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tailwind-merge": "^3.6.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^24.13.2",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "autoprefixer": "^10.5.2",
+    "oxlint": "^1.69.0",
+    "postcss": "^8.5.15",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~6.0.2",
+    "vite": "^8.1.0"
+  }
+}

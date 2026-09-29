@@ -1,0 +1,14 @@
+fastapi>=0.118
+uvicorn[standard]>=0.34
+SQLAlchemy>=2.0.36
+pydantic>=2.11
+httpx>=0.27
+cryptography>=42.0.0
+
+# YouTube stream resolution. Lives IN the venv (not on PATH): the backend
+# spawns the venv console script per call, so upgrading it applies immediately
+# with no backend restart. Minimum 2026.8.19: the 2026.07.x default extraction
+# landed on the ANDROID_VR player client, whose googlevideo URLs 403 any
+# request beyond ~1MiB — Safari's open-ended range requests all failed and
+# playback 502'd. 2026.8.19 resolves via VISIONOS, whose URLs serve full files.
+yt-dlp>=2026.8.19

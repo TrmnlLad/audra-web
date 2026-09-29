@@ -1,0 +1,55 @@
+# ─── Secrets — never commit ────────────────────────────────────────────────
+# Spotify (librespot) stored credentials, sp_dc cookies, tokens, env files.
+credentials.json
+**/credentials.json
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+**/.cloudflared/
+*.p12
+
+# ─── User data — production database and its WAL/SHM ──────────────────────
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backend/data/
+
+# ─── Backups / snapshots of prod (contain the database and credentials) ───
+backupcopyprod/
+*.tgz
+*.tar.gz
+
+# ─── Probe output (may carry live tokens / request dumps) ─────────────────
+backend/dealer_probe_report.json
+*_probe_report.json
+
+# ─── Python ───────────────────────────────────────────────────────────────
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# ─── Node / Vite ──────────────────────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/*.local
+frontend/public/build.json
+*.tsbuildinfo
+
+# ─── Logs ─────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ─── Editor / OS ──────────────────────────────────────────────────────────
+.DS_Store
+.idea/
+.vscode/
+*.swp
