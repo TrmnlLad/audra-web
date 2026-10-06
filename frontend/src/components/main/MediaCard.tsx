@@ -20,6 +20,7 @@ interface MediaCardProps {
   onAddToLibrary?: () => void
   /** When set on a track card, warms the stream cache on pointer down. */
   trackId?: string
+  className?: string
 }
 
 /** Vertical card used across home/search/browse rows. */
@@ -35,6 +36,7 @@ export function MediaCard({
   onPlay,
   onAddToLibrary,
   trackId,
+  className,
 }: MediaCardProps) {
   /*
    * Transport state comes from context, not from props.
@@ -66,7 +68,10 @@ export function MediaCard({
         }
       }}
       data-glass-scope=""
-      className="group relative w-full cursor-pointer rounded-card bg-transparent p-2 text-left transition-all duration-200 hover:bg-surface/80 focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20 sm:p-3"
+      className={cn(
+        'group relative w-full cursor-pointer rounded-card bg-transparent p-2 text-left transition-all duration-200 hover:bg-surface/80 focus-visible:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20 sm:p-3',
+        className,
+      )}
     >
       <div className="relative mb-3">
         <CoverArt

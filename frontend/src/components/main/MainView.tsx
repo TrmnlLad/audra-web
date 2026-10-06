@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import type { ContentFilter, Track, View } from '@/types'
 import type { Profile } from '@/api/profiles'
@@ -10,6 +10,7 @@ import { LikedView } from '@/components/views/LikedView'
 import { PlaylistView } from '@/components/views/PlaylistView'
 import { CatalogPlaylistView } from '@/components/views/CatalogPlaylistView'
 import { ProfileView } from '@/components/views/ProfileView'
+import { SectionView } from '@/components/views/SectionView'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
@@ -49,12 +50,36 @@ export function MainView({
   const openAlbum = (id: string) => navigate({ kind: 'album', id })
   const openArtist = (id: string) => navigate({ kind: 'artist', id })
   const openCatalogPlaylist = (id: string) => navigate({ kind: 'catalogPlaylist', id })
+  const openSection = ({ id, heading }: { id: string; heading: string }) =>
+    navigate({ kind: 'homeSection', id, heading })
+
+  /*
+   * One <main> scroller serves every view, so without this a page opened from
+   * far down Home ("Show all", an album) started at Home's scroll offset.
+   * Each view now opens at the top, and returning to one (Back from a section
+   * to Home) puts it back where the listener left it.
+   */
+  const mainRef = useRef<HTMLElement>(null)
+  const scrollByView = useRef(new Map<string, number>())
+  const viewKey = JSON.stringify(view)
+  const lastViewKey = useRef(viewKey)
+  useLayoutEffect(() => {
+    const el = mainRef.current
+    if (!el || lastViewKey.current === viewKey) return
+    el.scrollTop = scrollByView.current.get(viewKey) ?? 0
+    lastViewKey.current = viewKey
+  }, [viewKey])
+  const rememberScroll = (e: React.UIEvent<HTMLElement>) => {
+    scrollByView.current.set(lastViewKey.current, e.currentTarget.scrollTop)
+  }
 
   const showFilters = view.kind === 'home' && !isMobile
   const showMobileSubheader = isMobile && view.kind !== 'home'
 
   return (
     <main
+      ref={mainRef}
+      onScroll={rememberScroll}
       className={cn(
         'relative min-h-0 glass glass-content',
         isMobile
@@ -108,6 +133,8 @@ export function MainView({
           <h1 className="line-clamp-1 text-title font-bold text-content">Album</h1>
         ) : isMobile && view.kind === 'catalogPlaylist' ? (
           <h1 className="line-clamp-1 text-title font-bold text-content">Playlist</h1>
+        ) : isMobile && view.kind === 'homeSection' ? (
+          <h1 className="line-clamp-1 text-title font-bold text-content">{view.heading}</h1>
         ) : null}
       </div>
       ) : null}
@@ -124,7 +151,23 @@ export function MainView({
           onOpenAlbum={openAlbum}
           onOpenArtist={openArtist}
           onOpenPlaylist={openCatalogPlaylist}
+          onShowAll={openSection}
           onOpenProfile={() => navigate({ kind: 'profile' })}
+        />
+      )}
+      {view.kind === 'homeSection' && (
+        <SectionView
+          key={view.id}
+          sectionId={view.id}
+          heading={view.heading}
+          profileId={profileId}
+          metadataSource={profile.metadata_source ?? 'spotify_guest'}
+          isMobile={isMobile}
+          onPlayTrack={playTrack}
+          onOpenAlbum={openAlbum}
+          onOpenArtist={openArtist}
+          onOpenPlaylist={openCatalogPlaylist}
+          onBack={onBack}
         />
       )}
       {view.kind === 'search' && (

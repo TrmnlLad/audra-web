@@ -1,7 +1,7 @@
 """Per-profile library: liked songs, playlists, recently played."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -167,9 +167,14 @@ def remove_track(
 # Recently played
 # --------------------------------------------------------------------------- #
 @router.get("/profiles/{profile_id}/recently-played", response_model=list[Track])
-async def get_recents(profile_id: int, db: Session = Depends(get_db)) -> list[Track]:
+async def get_recents(
+    profile_id: int,
+    # 12 fills the home row; "Show all" asks for everything kept.
+    limit: int = Query(12, ge=1, le=crud.RECENTS_LIMIT),
+    db: Session = Depends(get_db),
+) -> list[Track]:
     _require_profile(db, profile_id)
-    tracks = crud.list_recents(db, profile_id)
+    tracks = crud.list_recents(db, profile_id, limit=limit)
     enriched = await enrich_tracks_art(tracks, profile_id=profile_id)
     for before, after in zip(tracks, enriched, strict=True):
         if (before.cover or before.cover_large) or not (after.cover or after.cover_large):

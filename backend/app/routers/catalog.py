@@ -25,6 +25,7 @@ from ..schemas import (
     CatalogPlaylistPage,
     CatalogPlaylistSaved,
     HomeResponse,
+    HomeSection,
     SearchResults,
     TrackSnapshot,
     StreamInfo,
@@ -367,6 +368,33 @@ async def home(
     playback_resolver.schedule_prefetch(
         found.quick_access, batch=f"home:{profile_id}", limit=_HOME_PREFETCH
     )
+    return found
+
+
+@router.get("/home/sections/{section_id}", response_model=HomeSection)
+async def home_section(
+    section_id: str,
+    profile_id: int | None = None,
+    source: str | None = None,
+) -> HomeSection:
+    """One home row in full — what its "Show all" opens."""
+    provider = _catalog_provider_scoped(profile_id, source)
+    try:
+        found = await asyncio.wait_for(provider.get_home_section(section_id), timeout=25.0)
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="This section timed out — try again in a moment.",
+        ) from exc
+    except SpotifyAuthError as exc:
+        raise_spotify_auth(exc)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Section failed: {exc}") from exc
+    if found is None:
+        # The feed was rebuilt (new likes or plays, or a new editorial day)
+        # and this row is gone; the client goes back to home.
+        raise HTTPException(status_code=404, detail="This section is no longer on your home.")
+    playback_resolver.remember_tracks(found.tracks)
     return found
 
 

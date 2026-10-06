@@ -247,7 +247,7 @@ class TasteIsolationTest(_FeedTestBase):
 class BuildHomeTest(_FeedTestBase):
     async def test_new_profile_gets_only_the_editorial_home(self) -> None:
         home = await home_feed.build_home(NEWBIE)
-        self.assertEqual(home, EDITORIAL)
+        self.assertEqual(home, home_feed.preview_home(EDITORIAL))
         self.assertEqual(self.graph_calls, [])
 
     async def test_new_profile_never_sees_other_profiles_listening(self) -> None:
@@ -322,6 +322,96 @@ class BuildHomeTest(_FeedTestBase):
         heads = _headings(await home_feed.build_home(ALICE))
         self.assertIn("Your favorite artists", heads)
         self.assertNotIn("Trending songs", heads)
+
+
+class ShowAllTest(_FeedTestBase):
+    """Home carries a preview of each row; "Show all" opens the full row."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Journey with 40 neighbours, like Spotify's real related-artists list.
+        GRAPHS_BIG = dict(GRAPHS)
+        GRAPHS_BIG["spotify:journey"] = _graph("journey", [f"band{i}" for i in range(40)])
+        async def big_graph(aid: str):
+            return GRAPHS_BIG.get(aid)
+
+        graph_patch = mock.patch.object(home_feed, "artist_graph", side_effect=big_graph)
+        graph_patch.start()
+        self.addCleanup(graph_patch.stop)
+
+    async def test_home_rows_are_previews_with_their_full_size(self) -> None:
+        home = await home_feed.build_home(ALICE)
+        row = next(s for s in home.sections if s.id == "more-like-journey")
+        self.assertEqual(len(row.artists), home_feed.PREVIEW_LIMIT)
+        self.assertEqual(row.total, 40)
+
+    async def test_show_all_lists_the_whole_row(self) -> None:
+        preview = await home_feed.build_home(ALICE)
+        full = await home_feed.home_section(ALICE, "more-like-journey")
+        self.assertEqual(len(full.artists), 40)
+        self.assertEqual(full.total, 40)
+        # Same row, same order: the page continues what the home row showed.
+        row = next(s for s in preview.sections if s.id == "more-like-journey")
+        self.assertEqual([a.id for a in full.artists[: len(row.artists)]], [a.id for a in row.artists])
+
+    async def test_show_all_is_per_profile(self) -> None:
+        self.assertIsNone(await home_feed.home_section(BOB, "more-like-journey"))
+        self.assertIsNone(await home_feed.home_section(NEWBIE, "favorite-artists"))
+
+    async def test_editorial_rows_open_in_full_for_a_new_profile(self) -> None:
+        big = HomeResponse(sections=[HomeSection(
+            id="popular-artists", heading="Popular artists", kind="artist",
+            artists=[_artist(f"star{i}") for i in range(50)],
+        )])
+        self.editorial.return_value = big
+        home = await home_feed.build_home(NEWBIE)
+        self.assertEqual((len(home.sections[0].artists), home.sections[0].total), (12, 50))
+        full = await home_feed.home_section(NEWBIE, "popular-artists")
+        self.assertEqual(len(full.artists), 50)
+
+    async def test_unknown_section_is_none(self) -> None:
+        self.assertIsNone(await home_feed.home_section(ALICE, "nope"))
+
+
+
+class SectionEndpointTest(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_section_is_404(self) -> None:
+        from fastapi import HTTPException
+
+        from app.routers import catalog
+
+        provider = mock.Mock(get_home_section=mock.AsyncMock(return_value=None))
+        with mock.patch.object(catalog, "_catalog_provider_scoped", return_value=provider):
+            with self.assertRaises(HTTPException) as ctx:
+                await catalog.home_section("gone", profile_id=1)
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    async def test_section_is_returned(self) -> None:
+        from app.routers import catalog
+
+        section = HomeSection(id="s", heading="S", kind="track", tracks=[], total=0)
+        provider = mock.Mock(get_home_section=mock.AsyncMock(return_value=section))
+        with mock.patch.object(catalog, "_catalog_provider_scoped", return_value=provider):
+            self.assertIs(await catalog.home_section("s", profile_id=1), section)
+        provider.get_home_section.assert_awaited_once_with("s")
+
+    async def test_own_account_home_and_section_share_one_fetch(self) -> None:
+        from app.services import spotify as spotify_provider
+
+        full = HomeResponse(sections=[HomeSection(
+            id="row", heading="Row", kind="artist", artists=[_artist(f"a{i}") for i in range(30)],
+        )])
+        live = mock.AsyncMock(return_value=full)
+        with (
+            mock.patch.object(spotify_provider, "metadata_cache", TTLCache()),
+            mock.patch.object(spotify_provider.SpotifyProvider, "_home_live", live),
+        ):
+            provider = spotify_provider.SpotifyProvider(9)
+            home = await provider.get_home()
+            section = await provider.get_home_section("row")
+        self.assertEqual((len(home.sections[0].artists), home.sections[0].total), (12, 30))
+        self.assertEqual(len(section.artists), 30)
+        live.assert_awaited_once()
 
 
 class PersonalSectionsTest(unittest.TestCase):

@@ -65,10 +65,12 @@ export async function removeFromPlaylist(
 }
 
 // --- Recently played ----------------------------------------------------- //
-export async function fetchRecents(profileId: number): Promise<Track[]> {
-  const { data } = await api.get<Track[]>(
-    `/profiles/${profileId}/recently-played`,
-  )
+/** Recent plays, newest first. The home row needs 12; "Show all" asks for
+ *  everything the server keeps (30). */
+export async function fetchRecents(profileId: number, limit?: number): Promise<Track[]> {
+  const { data } = await api.get<Track[]>(`/profiles/${profileId}/recently-played`, {
+    params: limit != null ? { limit } : undefined,
+  })
   return data
 }
 

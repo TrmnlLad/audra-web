@@ -3,7 +3,15 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from ..schemas import Album, Artist, CatalogPlaylistPage, HomeResponse, SearchResults, Track
+from ..schemas import (
+    Album,
+    Artist,
+    CatalogPlaylistPage,
+    HomeResponse,
+    HomeSection,
+    SearchResults,
+    Track,
+)
 
 
 class MetadataProvider(ABC):
@@ -16,6 +24,11 @@ class MetadataProvider(ABC):
 
     @abstractmethod
     async def get_home(self) -> HomeResponse: ...
+
+    @abstractmethod
+    async def get_home_section(self, section_id: str) -> HomeSection | None:
+        """One home section in full (its \"Show all\" page); None if the
+        feed no longer has it."""
 
     @abstractmethod
     async def get_album(self, album_id: str) -> Album: ...
