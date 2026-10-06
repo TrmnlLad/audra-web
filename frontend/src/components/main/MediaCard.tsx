@@ -1,6 +1,7 @@
 import { Check, Plus } from 'lucide-react'
 import type { MediaKind } from '@/types'
-import { prefetchStream } from '@/api/catalog'
+import { warmTrack } from '@/api/catalog'
+import { useWarmOnPress } from '@/hooks/useWarmOnPress'
 import { CoverArt } from '@/components/ui/CoverArt'
 import { PlayButton } from '@/components/ui/PlayButton'
 import { cn } from '@/lib/cn'
@@ -51,16 +52,14 @@ export function MediaCard({
   const { profileId, isPlaying, toggle } = usePlaybackSurface()
   const isThisPlaying = playing && isPlaying
 
-  const warmStream = () => {
-    if (trackId) prefetchStream(trackId, profileId)
-  }
+  const warm = useWarmOnPress(trackId ? () => warmTrack(trackId, profileId) : undefined)
 
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={onOpen}
-      onPointerDown={warmStream}
+      {...warm}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
