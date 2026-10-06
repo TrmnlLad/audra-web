@@ -1120,6 +1120,28 @@
   }
 
   /* --- Auth / login scene --- */
+  .auth-viewport {
+    position: fixed;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    width: var(--vvw, 100%);
+    height: var(--vvh, 100dvh);
+    overflow: hidden;
+    background-color: #020617;
+  }
+
+  .auth-scroll {
+    @apply relative z-10 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    /* Leave breathing room when the browser scrolls a focused field into view. */
+    scroll-padding-block: 1.5rem;
+  }
+
+  .auth-scroll :is(button, a, [role='button'], input, textarea) {
+    touch-action: manipulation;
+  }
+
   .auth-scene {
     background: linear-gradient(
       165deg,

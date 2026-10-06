@@ -123,7 +123,7 @@ export function CreateProfile({ onCreated, onSwitchToLogin }: CreateProfileProps
           />
         </Field>
 
-        <Field label="Accent color">
+        <Field label="Accent color" group>
           <div className="flex flex-wrap gap-3">
             {ACCENTS.map((c) => (
               <button
@@ -189,18 +189,22 @@ interface FieldProps {
   label: string
   hint?: string
   required?: boolean
+  /** Wraps several controls (e.g. swatch buttons). A <label> would forward
+   *  taps on its text to the first control and silently pick it. */
+  group?: boolean
   children: React.ReactNode
 }
 
-function Field({ label, hint, required, children }: FieldProps) {
+function Field({ label, hint, required, group, children }: FieldProps) {
+  const Wrapper = group ? 'div' : 'label'
   return (
-    <label className="block">
+    <Wrapper className="block" {...(group ? { role: 'group', 'aria-label': label } : {})}>
       <span className="mb-1.5 flex items-center gap-2 text-label font-semibold text-content">
         {label}
         {required ? <span className="text-sky-400">*</span> : null}
         {hint ? <span className="font-normal text-muted">· {hint}</span> : null}
       </span>
       {children}
-    </label>
+    </Wrapper>
   )
 }
