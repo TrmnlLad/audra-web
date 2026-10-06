@@ -1,6 +1,7 @@
 import type { Track } from '@/types'
 import { Heart } from 'lucide-react'
-import { prefetchStream } from '@/api/catalog'
+import { warmTrack } from '@/api/catalog'
+import { useWarmOnPress } from '@/hooks/useWarmOnPress'
 import { CoverArt } from '@/components/ui/CoverArt'
 import { PlayButton } from '@/components/ui/PlayButton'
 import { TileGlass } from '@/components/ui/TileGlass'
@@ -40,12 +41,14 @@ export function QuickAccessTile({
     else onPlay()
   }
 
+  const warm = useWarmOnPress(() => warmTrack(track.id, profileId))
+
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={activate}
-      onPointerDown={() => prefetchStream(track.id, profileId)}
+      {...warm}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()

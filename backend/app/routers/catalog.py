@@ -581,6 +581,33 @@ async def prefetch(payload: PrefetchRequest) -> dict[str, int]:
     return {"scheduled": started}
 
 
+@router.post("/playback/warm/{track_id}", status_code=202)
+async def warm(track_id: str, profile_id: int | None = None) -> dict[str, int]:
+    """A finger is resting on this track's row: start resolving it, quietly.
+
+    Touch-down is not a tap. On a phone most touches on a list are the start
+    of a scroll, and this used to go through `stream-info`, which treats the
+    request as the listener's newest choice: foreground priority, and
+    `claim_foreground` demoting whatever they had actually tapped. Scrolling
+    a list while a song was still resolving pushed that song to the back.
+
+    Here the work is a prefetch-priority guess, tagged per profile so a newer
+    touch supersedes an older one that has not started, and it never claims
+    the foreground. The tap that follows goes through `stream-info` as
+    before, which upgrades this same job instead of starting another.
+    """
+    cid = canonical_track_id(track_id)
+    known = playback_resolver.hint(cid)
+    if known is None:
+        # Only rows this server has already served can be warmed: a guess
+        # with no title to search for would cost a metadata round trip.
+        return {"scheduled": 0}
+    started = playback_resolver.schedule_prefetch(
+        [known], batch=f"touch:{profile_id}", limit=1
+    )
+    return {"scheduled": started}
+
+
 @router.get("/tracks/{track_id}", response_model=Track)
 async def track(
     track_id: str,

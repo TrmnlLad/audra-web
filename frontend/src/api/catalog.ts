@@ -381,6 +381,33 @@ export function prefetchStream(trackId: string, profileId?: number): void {
   })
 }
 
+/** Touch warms sent recently, so a resting finger asks once, not per frame. */
+const touchWarmed = new Map<string, number>()
+const TOUCH_WARM_TTL_MS = 15_000
+
+/**
+ * A finger is resting on a track's row: ask the server to start resolving it
+ * as a *guess*.
+ *
+ * Unlike `prefetchStream` (the tap path), this never tells the server that
+ * the listener is now waiting on this track. The server runs it at prefetch
+ * priority, a newer touch supersedes it, and the song actually tapped keeps
+ * its place. When the tap does come, `stream-info` upgrades this same job.
+ */
+export function warmTrack(trackId: string, profileId?: number): void {
+  const key = warmKey(trackId, profileId)
+  const now = Date.now()
+  const last = touchWarmed.get(key)
+  if (last != null && now - last < TOUCH_WARM_TTL_MS) return
+  if (inflightWarm.has(key)) return // already being played: nothing to warm
+  touchWarmed.set(key, now)
+  void api
+    .post(`/playback/warm/${encodeURIComponent(trackId)}`, null, {
+      params: catalogParams(profileId),
+    })
+    .catch(() => undefined)
+}
+
 /** Rows a prefetch request carries — the first few a list shows. */
 const PREFETCH_ROWS = 5
 
