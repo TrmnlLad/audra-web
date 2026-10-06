@@ -4,30 +4,21 @@
  * Kept free of imports so anything in the always-mounted chrome can name and
  * select a scene without pulling a shader into the main bundle.
  *
- * Order here is the order in the switcher, and the first entry is the default.
+ * Audra ships one visualizer for everyone: Cymatics, the particle plate. The
+ * Ribbon and Orb scenes and the scene picker were removed on purpose; the
+ * first entry here is what every surface renders.
  *
- * When adding a scene: add an entry here, add a factory in `index.ts`.
+ * Adding a scene back: add an entry here, add a factory in `index.ts`, and
+ * decide how listeners choose it.
  */
 
 import type { SceneMeta } from '../types'
 
 export const SCENE_META: readonly SceneMeta[] = [
   {
-    id: 'ribbon',
-    name: 'Ribbon',
-    description: 'A liquid plasma waveform with particles flowing through it',
-    minTier: 'low',
-  },
-  {
     id: 'chladni',
     name: 'Cymatics',
     description: 'Sand on a vibrating plate, gathering along the nodal lines',
-    minTier: 'low',
-  },
-  {
-    id: 'orb',
-    name: 'Orb',
-    description: 'A spectrum-displaced sphere that pulses with the low end',
     minTier: 'low',
   },
 ]

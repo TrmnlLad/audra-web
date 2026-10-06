@@ -1536,36 +1536,6 @@
     background: rgba(255, 255, 255, 0.18);
   }
 
-  .viz-switcher {
-    @apply inline-flex items-center gap-1 rounded-pill p-1;
-    background: rgba(10, 10, 10, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    backdrop-filter: blur(18px) saturate(1.4);
-  }
-
-  .viz-switcher__item {
-    @apply inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-caption font-semibold text-subdued transition-all duration-200;
-    min-height: 32px;
-  }
-
-  .viz-switcher--compact .viz-switcher__item {
-    @apply px-2;
-    min-width: 36px;
-    min-height: 36px;
-    justify-content: center;
-  }
-
-  .viz-switcher__item:hover {
-    @apply text-content;
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .viz-switcher__item--active {
-    @apply text-content;
-    background: rgba(255, 255, 255, 0.16);
-  }
-
   .viz-menu {
     @apply absolute right-0 z-20 mt-2 w-64 overflow-hidden rounded-card p-1.5 shadow-card;
     top: 100%;

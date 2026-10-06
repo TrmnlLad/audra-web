@@ -16,6 +16,8 @@
 import { lazy, Suspense } from 'react'
 import { VisualizerBoundary } from './VisualizerBoundary'
 import { VisualizerFallback } from './VisualizerFallback'
+// Metadata only: the scene registry stays in the lazy chunk.
+import { DEFAULT_SCENE_ID } from './scenes/meta'
 import { useVisualizerSettings } from './settings'
 import type { VisualizerStats } from './VisualizerStage'
 import type { SurfaceKind } from './types'
@@ -35,9 +37,6 @@ export interface VisualizerProps {
 
 export function Visualizer({ surface, seed, className, scrim, onStats }: VisualizerProps) {
   const settings = useVisualizerSettings()
-  // Desktop and mobile keep independent scene choices: the panel/fullscreen
-  // surfaces suit the plate, the phone's tall canvas suits the ribbon.
-  const sceneId = surface === 'mobile' ? settings.sceneId : settings.sceneIdDesktop
 
   if (!settings.enabled) {
     return <VisualizerFallback seed={seed} className={className} />
@@ -48,7 +47,7 @@ export function Visualizer({ surface, seed, className, scrim, onStats }: Visuali
       <Suspense fallback={<VisualizerFallback seed={seed} className={className} />}>
         <VisualizerStage
           surface={surface}
-          sceneId={sceneId}
+          sceneId={DEFAULT_SCENE_ID}
           quality={settings.quality}
           className={className}
           scrim={scrim}

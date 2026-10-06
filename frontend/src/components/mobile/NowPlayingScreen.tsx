@@ -22,7 +22,6 @@ import { RemoteBanner } from '@/components/player/RemoteBanner'
 import { useDevices } from '@/contexts/DeviceContext'
 import { usePlayback } from '@/hooks/usePlayback'
 import { Visualizer } from '@/components/visualizer/Visualizer'
-import { SceneSwitcher } from '@/components/visualizer/SceneSwitcher'
 import { useAudioPulse } from '@/lib/audio/pulse'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/time'
@@ -100,7 +99,8 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
             <p className="line-clamp-1 text-caption text-muted">{current.album}</p>
           ) : null}
         </div>
-        <SceneSwitcher variant="compact" target="mobile" />
+        {/* Mirrors the close button so the title stays centred. */}
+        <span aria-hidden className="h-11 w-11 shrink-0" />
       </header>
 
       <div className="viz-np__body">
