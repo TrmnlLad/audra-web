@@ -4,6 +4,7 @@ import { AlertCircle, Check, Loader2, Sparkles, X } from 'lucide-react'
 import type { Track, TrackCandidate } from '@/types'
 import { fetchTrackCandidates } from '@/api/catalog'
 import { cn } from '@/lib/cn'
+import { useBackDismiss } from '@/lib/appHistory'
 
 interface VersionPickerProps {
   /** Track whose recording is being chosen; null closes the dialog. */
@@ -44,6 +45,7 @@ export function VersionPicker({
   onClose,
   onChoose,
 }: VersionPickerProps) {
+  useBackDismiss(track != null, onClose, 'version-picker')
   const [candidates, setCandidates] = useState<TrackCandidate[]>([])
   const [chosenId, setChosenId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)

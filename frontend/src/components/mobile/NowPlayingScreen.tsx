@@ -27,6 +27,7 @@ import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/time'
 import { trackCover } from '@/lib/trackCover'
 import { ExplicitBadge } from '@/components/ui/ExplicitBadge'
+import { useBackDismiss } from '@/lib/appHistory'
 
 interface NowPlayingScreenProps {
   onClose: () => void
@@ -74,6 +75,8 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
 
   const toggleImmersive = useCallback(() => setImmersive((value) => !value), [])
   const [showLyrics, setShowLyrics] = useState(false)
+  // Back closes lyrics before it closes the screen.
+  useBackDismiss(showLyrics, () => setShowLyrics(false), 'lyrics')
   const [devicesOpen, setDevicesOpen] = useState(false)
   const { others } = useDevices()
   const peersOnline = others.some((d) => d.online)

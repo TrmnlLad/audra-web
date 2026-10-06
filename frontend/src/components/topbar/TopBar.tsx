@@ -32,6 +32,16 @@ interface TopBarProps {
 }
 
 /** Global top bar: brand mark, nav arrows, home + search, profile cluster. */
+/**
+ * The keyboard's Search key means "show me the results", which the keyboard
+ * is covering. Results are already live as you type, so just put it away.
+ */
+function dismissKeyboardOnEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+  if (e.key === 'Enter' && window.matchMedia('(pointer: coarse)').matches) {
+    e.currentTarget.blur()
+  }
+}
+
 export function TopBar({
   userInitial,
   userName,
@@ -114,6 +124,12 @@ export function TopBar({
               onChange={(e) => onSearch(e.target.value)}
               placeholder="Search"
               aria-label="Search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onKeyDown={dismissKeyboardOnEnter}
               className="h-full w-full min-w-0 bg-transparent text-body text-content placeholder:text-subdued focus:outline-none"
             />
           </div>
@@ -205,6 +221,12 @@ export function TopBar({
             onChange={(e) => onSearch(e.target.value)}
             placeholder="What do you want to play?"
             aria-label="Search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onKeyDown={dismissKeyboardOnEnter}
             className="h-full w-full min-w-0 bg-transparent text-body text-content placeholder:text-subdued focus:outline-none"
           />
           <span className="hidden h-6 w-px bg-line sm:block" />
