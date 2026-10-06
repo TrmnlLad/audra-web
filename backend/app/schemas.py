@@ -251,6 +251,9 @@ class HomeSection(BaseModel):
     albums: list[Album] = Field(default_factory=list)
     artists: list[Artist] = Field(default_factory=list)
     playlists: list[CatalogPlaylist] = Field(default_factory=list)
+    #: Items in the full section. The home feed carries a preview of each
+    #: section; this is how many its "Show all" page lists.
+    total: int = 0
 
 
 class HomeResponse(BaseModel):

@@ -9,6 +9,7 @@ import type {
   CatalogPlaylistPage,
   CatalogPlaylistSaved,
   HomeResponse,
+  HomeSection,
   SearchResults,
   StreamInfo,
   Track,
@@ -26,6 +27,18 @@ export async function fetchHome(profileId?: number): Promise<HomeResponse> {
   const { data } = await api.get<HomeResponse>('/home', {
     params: catalogParams(profileId),
   })
+  return data
+}
+
+/** One home row in full — what its "Show all" opens. */
+export async function fetchHomeSection(
+  sectionId: string,
+  profileId?: number,
+): Promise<HomeSection> {
+  const { data } = await api.get<HomeSection>(
+    `/home/sections/${encodeURIComponent(sectionId)}`,
+    { params: catalogParams(profileId) },
+  )
   return data
 }
 

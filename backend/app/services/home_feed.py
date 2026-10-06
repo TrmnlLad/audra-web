@@ -81,9 +81,16 @@ _LIKE_WEIGHT = 3.0
 _PLAY_WEIGHT = 1.0
 _COMPLETED_BONUS = 0.5
 
-_TOP_ARTISTS = 8
+#: Artists whose public graph is read. Also the size of "Your favorite
+#: artists" once it is opened in full.
+_TOP_ARTISTS = 12
 _MORE_LIKE_SEEDS = 3
-_ROW_LIMIT = 12
+#: Items a section holds in full — what its "Show all" page lists.
+_SECTION_LIMIT = 50
+#: Items each section carries on the home feed itself.
+PREVIEW_LIMIT = 12
+#: Top tracks taken from each discovery artist for "Recommended for today".
+_PER_DISCOVERY_ARTIST = 10
 _QUICK_ACCESS_LIMIT = 8
 
 _anon_slots = asyncio.Semaphore(_ANON_CONCURRENCY)
@@ -277,7 +284,7 @@ async def editorial_home() -> HomeResponse | None:
     try:
         async with _anon_slots:
             raw = await asyncio.wait_for(
-                fetch_home(_NO_PROFILE, limit=12, anonymous=True),
+                fetch_home(_NO_PROFILE, limit=_SECTION_LIMIT, anonymous=True),
                 timeout=_EDITORIAL_TIMEOUT_SEC,
             )
         value = map_home_gql(raw)
@@ -361,7 +368,7 @@ async def artist_graph(artist_id: str) -> ArtistGraph | None:
 # --------------------------------------------------------------------------- #
 # Assembly
 # --------------------------------------------------------------------------- #
-def _albums_from_tracks(tracks: list[Track], *, limit: int = _ROW_LIMIT) -> list[Album]:
+def _albums_from_tracks(tracks: list[Track], *, limit: int = _SECTION_LIMIT) -> list[Album]:
     albums: list[Album] = []
     seen: set[str] = set()
     for t in tracks:
@@ -437,7 +444,7 @@ def personal_sections(
         if more_like >= _MORE_LIKE_SEEDS:
             break
         graph = graphs[affinity.artist_id]
-        related = [a for a in graph.related if a.id != affinity.artist_id][:_ROW_LIMIT]
+        related = [a for a in graph.related if a.id != affinity.artist_id][:_SECTION_LIMIT]
         if len(related) >= 3:
             more_like += 1
             sections.append(
@@ -457,10 +464,12 @@ def personal_sections(
         if found is None or found.artist.id in own_artist_ids:
             continue
         per_seed.append(
-            [t for t in found.artist.top_tracks if t.id not in taste.known_track_ids][:4]
+            [t for t in found.artist.top_tracks if t.id not in taste.known_track_ids][
+                :_PER_DISCOVERY_ARTIST
+            ]
         )
     recommended: list[Track] = []
-    for i in range(4):
+    for i in range(_PER_DISCOVERY_ARTIST):
         for tracks in per_seed:
             if i < len(tracks) and tracks[i].id not in {t.id for t in recommended}:
                 recommended.append(tracks[i])
@@ -470,7 +479,7 @@ def personal_sections(
                 id="recommended-for-today",
                 heading="Recommended for today",
                 kind="track",
-                tracks=recommended[:_ROW_LIMIT],
+                tracks=recommended[:_SECTION_LIMIT],
             )
         )
 
@@ -496,7 +505,7 @@ def personal_sections(
             votes[playlist.id] = (count + 1, min(best_rank, rank), playlist)
     based_on = [
         p for _, _, p in sorted(votes.values(), key=lambda v: (-v[0], v[1], v[2].name))
-    ][:_ROW_LIMIT]
+    ][:_SECTION_LIMIT]
     if len(based_on) >= 3:
         sections.append(
             HomeSection(
@@ -542,8 +551,52 @@ async def _gather_graphs(artist_ids: list[str]) -> dict[str, ArtistGraph]:
     return {aid: g for aid, g in zip(artist_ids, results) if g is not None}
 
 
+def _section_items(section: HomeSection) -> list[Any]:
+    return section.tracks or section.albums or section.artists or section.playlists
+
+
+def preview_home(home: HomeResponse, *, limit: int = PREVIEW_LIMIT) -> HomeResponse:
+    """The home feed as the home page shows it: each section cut to `limit`
+    items, with `total` saying how many its "Show all" page holds."""
+    sections = [
+        section.model_copy(
+            update={
+                "total": len(_section_items(section)),
+                "tracks": section.tracks[:limit],
+                "albums": section.albums[:limit],
+                "artists": section.artists[:limit],
+                "playlists": section.playlists[:limit],
+            }
+        )
+        for section in home.sections
+    ]
+    return home.model_copy(update={"sections": sections})
+
+
+def find_section(home: HomeResponse, section_id: str) -> HomeSection | None:
+    """One full section, with `total` filled in."""
+    for section in home.sections:
+        if section.id == section_id:
+            return section.model_copy(update={"total": len(_section_items(section))})
+    return None
+
+
 async def build_home(profile_id: int) -> HomeResponse:
-    """This profile's home feed. See the module docstring for the guarantees."""
+    """This profile's home feed, as the home page shows it."""
+    return preview_home(await build_home_full(profile_id))
+
+
+async def home_section(profile_id: int, section_id: str) -> HomeSection | None:
+    """One section of this profile's feed in full — its "Show all" page.
+
+    Read from the same cached feed the home page was built from, so the page
+    lists exactly the row the listener tapped, only longer."""
+    return find_section(await build_home_full(profile_id), section_id)
+
+
+async def build_home_full(profile_id: int) -> HomeResponse:
+    """This profile's home feed with every section at full length. See the
+    module docstring for the guarantees."""
     taste = read_taste_scoped(profile_id)
     # One entry per profile (the cache only evicts keys it is asked about
     # again, so a key per fingerprint would grow without bound). A stored

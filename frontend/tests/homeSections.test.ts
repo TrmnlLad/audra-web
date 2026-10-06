@@ -45,3 +45,36 @@ test('playlist subtitle falls back to the maker', () => {
   assert.equal(playlistSubtitle({ ...base, official: false, owner: 'Ana' }), 'By Ana')
   assert.equal(playlistSubtitle({ ...base, official: false }), 'By a curator')
 })
+
+// --- "Show all" ------------------------------------------------------------
+import { firstRowClass, sectionCountLabel, sectionItemCount } from '../src/lib/homeSection.ts'
+
+test('a home row knows its full size from total, not its preview', () => {
+  const row = { ...section('More like Journey', 'artist'), total: 40 }
+  row.artists = Array.from({ length: 12 }, (_, i) => ({ id: `spotify:a${i}`, name: `A${i}` }))
+  assert.equal(sectionItemCount(row), 40)
+  assert.equal(sectionCountLabel(row), '40 artists')
+})
+
+test('a full section without total counts its items', () => {
+  const row = section('Recently played', 'track')
+  row.tracks = [{ id: 'spotify:t', title: 'T', artist: 'A', duration: 1 }]
+  assert.equal(sectionCountLabel(row), '1 song')
+})
+
+test('count labels name each kind', () => {
+  assert.equal(sectionCountLabel({ ...section('a', 'album'), total: 2 }), '2 albums')
+  assert.equal(sectionCountLabel({ ...section('p', 'playlist'), total: 50 }), '50 playlists')
+})
+
+test('desktop rows show one line of cards at every breakpoint', () => {
+  // Columns at base/sm/md/lg/xl are 2/3/4/5/6: card i shows from the
+  // breakpoint where i < columns, and never past the sixth.
+  assert.equal(firstRowClass(0), undefined)
+  assert.equal(firstRowClass(1), undefined)
+  assert.equal(firstRowClass(2), 'hidden sm:block')
+  assert.equal(firstRowClass(3), 'hidden md:block')
+  assert.equal(firstRowClass(4), 'hidden lg:block')
+  assert.equal(firstRowClass(5), 'hidden xl:block')
+  for (const i of [6, 7, 11, 49]) assert.equal(firstRowClass(i), 'hidden')
+})

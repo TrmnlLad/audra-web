@@ -1,9 +1,10 @@
-import type { ContentFilter, HomeResponse, Track } from '@/types'
+import type { ContentFilter, HomeResponse, HomeSection, Track } from '@/types'
 import { fetchHome } from '@/api/catalog'
 import { fetchLiked, fetchRecents } from '@/api/library'
 import { useAsyncData } from '@/hooks/useAsyncData'
 import { buildQuickAccess, quickAccessTracks, trackMatchesMetadataSource } from '@/lib/buildQuickAccess'
 import { trackCover } from '@/lib/trackCover'
+import { firstRowClass, RECENTLY_PLAYED_SECTION } from '@/lib/homeSection'
 import { MobileHomeView } from '@/components/mobile/home/MobileHomeView'
 import { QuickAccessTile } from '@/components/main/QuickAccessTile'
 import { ContentRow } from '@/components/main/ContentRow'
@@ -35,6 +36,17 @@ function writeHomeCache(profileId: number, data: HomeResponse) {
   }
 }
 
+/*
+ * The last recents and liked songs per profile, kept for this page session.
+ * Home unmounts whenever another view opens; without these, coming back
+ * rendered without the "Recently played" row and the quick-access tiles until
+ * they refetched, and when they arrived they pushed the whole page down past
+ * the scroll position just restored. Rendering the last copy straight away
+ * keeps the layout identical; the refetch still runs and replaces it.
+ */
+const lastRecents = new Map<number, Track[]>()
+const lastLiked = new Map<number, Track[]>()
+
 interface HomeViewProps {
   profileId: number
   metadataSource: 'spotify' | 'spotify_guest'
@@ -46,6 +58,7 @@ interface HomeViewProps {
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
   onOpenPlaylist: (id: string) => void
+  onShowAll: (section: Pick<HomeSection, 'id' | 'heading'>) => void
   onOpenProfile?: () => void
 }
 
@@ -67,6 +80,7 @@ export function HomeView({
   onOpenAlbum,
   onOpenArtist,
   onOpenPlaylist,
+  onShowAll,
   onOpenProfile,
 }: HomeViewProps) {
   const { track: current, isPlaying, toggle } = usePlaybackSurface()
@@ -78,9 +92,13 @@ export function HomeView({
   })
   const recents = useAsyncData(() => fetchRecents(profileId), [profileId], {
     keepPreviousData: true,
+    readCache: () => lastRecents.get(profileId) ?? null,
+    writeCache: (data) => lastRecents.set(profileId, data),
   })
   const liked = useAsyncData(() => fetchLiked(profileId), [profileId], {
     keepPreviousData: true,
+    readCache: () => lastLiked.get(profileId) ?? null,
+    writeCache: (data) => lastLiked.set(profileId, data),
   })
 
   if (home.loading && !home.data) {
@@ -138,9 +156,13 @@ export function HomeView({
         onOpenAlbum={onOpenAlbum}
         onOpenArtist={onOpenArtist}
         onOpenPlaylist={onOpenPlaylist}
+        onShowAll={onShowAll}
       />
     )
   }
+
+  const showAllRecents = () =>
+    onShowAll({ id: RECENTLY_PLAYED_SECTION, heading: 'Recently played' })
 
   const kind = FILTER_KIND[filter]
   const sections = kind
@@ -169,15 +191,29 @@ export function HomeView({
       {showQuick && carouselRecents.length > 0 ? (
         <section className="mt-8">
           <div className="mb-2 flex items-baseline justify-between px-3">
-            <h2 className="text-section font-bold text-content">Recently played</h2>
-            <button type="button" className="section-link">
+            <h2 className="text-section font-bold text-content">
+              <button
+                type="button"
+                onClick={showAllRecents}
+                className="text-left transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
+              >
+                Recently played
+              </button>
+            </h2>
+            <button
+              type="button"
+              className="section-link"
+              onClick={showAllRecents}
+              aria-label="Show all: Recently played"
+            >
               Show all
             </button>
           </div>
           <div className="grid grid-cols-2 gap-x-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {carouselRecents.map((t) => (
+            {carouselRecents.map((t, i) => (
               <MediaCard
                 key={t.id}
+                className={firstRowClass(i)}
                 title={t.title}
                 subtitle={t.artist}
                 image={trackCover(t)}
@@ -200,6 +236,7 @@ export function HomeView({
           onOpenAlbum={onOpenAlbum}
           onOpenArtist={onOpenArtist}
           onOpenPlaylist={onOpenPlaylist}
+          onShowAll={onShowAll}
         />
       ))}
     </div>

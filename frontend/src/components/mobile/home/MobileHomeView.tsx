@@ -1,7 +1,8 @@
-import type { ContentFilter, HomeResponse, Track } from '@/types'
+import type { ContentFilter, HomeResponse, HomeSection, Track } from '@/types'
 import type { QuickAccessItem } from '@/lib/buildQuickAccess'
 import { quickAccessTracks } from '@/lib/buildQuickAccess'
 import { dedupeHomeSections } from '@/lib/dedupeHomeSections'
+import { RECENTLY_PLAYED_SECTION } from '@/lib/homeSection'
 import { trackCover } from '@/lib/trackCover'
 import { MobileCarouselCard } from './MobileCarouselCard'
 import { MobileCarouselRow } from './MobileCarouselRow'
@@ -30,6 +31,7 @@ interface MobileHomeViewProps {
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
   onOpenPlaylist: (id: string) => void
+  onShowAll: (section: Pick<HomeSection, 'id' | 'heading'>) => void
 }
 
 /** Spotify-style mobile home: filter chips, 2-col quick tiles, horizontal rows. */
@@ -47,6 +49,7 @@ export function MobileHomeView({
   onOpenAlbum,
   onOpenArtist,
   onOpenPlaylist,
+  onShowAll,
 }: MobileHomeViewProps) {
   const kind = FILTER_KIND[filter]
   const filtered = kind ? data.sections.filter((s) => s.kind === kind) : data.sections
@@ -79,7 +82,11 @@ export function MobileHomeView({
       ) : null}
 
       {showQuick && recentTracks.length > 0 ? (
-        <MobileCarouselRow id="recently-played" title="Recently played">
+        <MobileCarouselRow
+          id={RECENTLY_PLAYED_SECTION}
+          title="Recently played"
+          onShowAll={() => onShowAll({ id: RECENTLY_PLAYED_SECTION, heading: 'Recently played' })}
+        >
           {recentTracks.map((track) => (
             <MobileCarouselCard
               key={track.id}
@@ -109,6 +116,7 @@ export function MobileHomeView({
           onOpenAlbum={onOpenAlbum}
           onOpenArtist={onOpenArtist}
           onOpenPlaylist={onOpenPlaylist}
+          onShowAll={onShowAll}
         />
       ))}
     </div>

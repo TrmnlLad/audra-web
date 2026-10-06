@@ -112,6 +112,8 @@ export interface HomeSection {
   albums: Album[]
   artists: Artist[]
   playlists: CatalogPlaylist[]
+  /** Items in the full section; the home feed carries a preview of each row. */
+  total?: number
 }
 
 export interface HomeResponse {
@@ -223,4 +225,6 @@ export type View =
   | { kind: 'playlist'; id: number }
   /** A public Spotify playlist, by catalog id ("spotify:…"). */
   | { kind: 'catalogPlaylist'; id: string }
+  /** A home row's "Show all" page. `heading` titles it before it loads. */
+  | { kind: 'homeSection'; id: string; heading: string }
   | { kind: 'profile' }

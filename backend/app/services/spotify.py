@@ -8,8 +8,17 @@ from typing import TypeVar
 
 import httpx
 
-from ..schemas import Album, Artist, CatalogPlaylistPage, HomeResponse, SearchResults, Track
+from ..schemas import (
+    Album,
+    Artist,
+    CatalogPlaylistPage,
+    HomeResponse,
+    HomeSection,
+    SearchResults,
+    Track,
+)
 from .cache import metadata_cache
+from .home_feed import find_section, preview_home
 from .ids import format_entity_id, parse_entity_id
 from .provider_base import MetadataProvider
 from .spotify_gql import (
@@ -268,7 +277,7 @@ class SpotifyProvider(MetadataProvider):
             )
         return map_playlist_page_gql(body, offset=offset)
 
-    async def get_home(self) -> HomeResponse:
+    async def _home_full(self) -> HomeResponse:
         cache_key = f"{self.name}:home:{self._profile_id}"
         return await self._cached_fetch(
             cache_key,
@@ -276,10 +285,18 @@ class SpotifyProvider(MetadataProvider):
             self._home_live,
         )
 
+    async def get_home(self) -> HomeResponse:
+        return preview_home(await self._home_full())
+
+    async def get_home_section(self, section_id: str) -> HomeSection | None:
+        return find_section(await self._home_full(), section_id)
+
     async def _home_live(self) -> HomeResponse:
         # The listener's own account, explicitly: both feeds are personal, and
         # this provider only exists for a profile with its own connection.
-        home_raw = await fetch_home(self._profile_id, limit=10, own_session=True)
+        # Full-length rows: the home page shows a preview of each, and the
+        # section's "Show all" page lists the rest from this same fetch.
+        home_raw = await fetch_home(self._profile_id, limit=50, own_session=True)
         whats_new = None
         try:
             new_raw = await asyncio.wait_for(

@@ -7,7 +7,7 @@ from this profile's own history plus Spotify's logged-out editorial home.
 """
 from __future__ import annotations
 
-from ..schemas import HomeResponse, SearchResults, Track
+from ..schemas import HomeResponse, HomeSection, SearchResults, Track
 from . import home_feed
 from .ids import format_entity_id, parse_entity_id
 from .spotify import (
@@ -49,3 +49,6 @@ class SpotifyGuestProvider(SpotifyProvider):
         # Never Spotify's home through the relay: that feed is the relay
         # owner's own listening. See `home_feed` for what is served instead.
         return await home_feed.build_home(self._profile_id)
+
+    async def get_home_section(self, section_id: str) -> HomeSection | None:
+        return await home_feed.home_section(self._profile_id, section_id)
