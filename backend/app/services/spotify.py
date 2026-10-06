@@ -277,11 +277,13 @@ class SpotifyProvider(MetadataProvider):
         )
 
     async def _home_live(self) -> HomeResponse:
-        home_raw = await fetch_home(self._profile_id, limit=10)
+        # The listener's own account, explicitly: both feeds are personal, and
+        # this provider only exists for a profile with its own connection.
+        home_raw = await fetch_home(self._profile_id, limit=10, own_session=True)
         whats_new = None
         try:
             new_raw = await asyncio.wait_for(
-                fetch_whats_new(self._profile_id, limit=10),
+                fetch_whats_new(self._profile_id, limit=10, own_session=True),
                 timeout=8.0,
             )
             if isinstance(new_raw, dict):

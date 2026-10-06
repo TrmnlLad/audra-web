@@ -107,10 +107,11 @@ export interface SearchResults {
 export interface HomeSection {
   id: string
   heading: string
-  kind: 'track' | 'album' | 'artist'
+  kind: 'track' | 'album' | 'artist' | 'playlist'
   tracks: Track[]
   albums: Album[]
   artists: Artist[]
+  playlists: CatalogPlaylist[]
 }
 
 export interface HomeResponse {

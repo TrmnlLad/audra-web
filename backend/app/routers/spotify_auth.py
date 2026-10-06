@@ -1,7 +1,7 @@
 """Spotify account connection for metadata."""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from .. import crud
@@ -14,7 +14,7 @@ from ..schemas import (
     SpotifySyncStatus,
 )
 from ..services.spotify_auth import SpotifyAuthError, connect_profile, force_refresh_token
-from ..services.spotify_guest_pool import invalidate_guest_pool, refresh_guest_catalog_pool
+from ..services.spotify_guest_pool import invalidate_guest_pool
 from ..services.spotify_http import raise_spotify_auth
 from ..services.spotify_library import (
     SyncProgress,
@@ -90,7 +90,6 @@ async def refresh_session(
 @router.post("/callback", response_model=SpotifyAuthStatus)
 async def auth_callback(
     payload: SpotifyAuthCallback,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> SpotifyAuthStatus:
     _require_profile(db, payload.profile_id)
@@ -99,7 +98,6 @@ async def auth_callback(
     except SpotifyAuthError as exc:
         raise_spotify_auth(exc)
     invalidate_guest_pool()
-    background_tasks.add_task(refresh_guest_catalog_pool)
     # Kick the import off immediately; the client polls /sync/status for it.
     await start_library_sync(payload.profile_id)
     return SpotifyAuthStatus(connected=True, expires_at=token.expires_at)

@@ -507,6 +507,7 @@ def _parse_home_sections(section: dict[str, Any]) -> list[HomeSection]:
     tracks: list[Track] = []
     albums: list[Album] = []
     artists: list[Artist] = []
+    playlists: list[CatalogPlaylist] = []
     for item in items:
         content = item.get("content") or {}
         wrapper = content.get("__typename", "")
@@ -517,11 +518,17 @@ def _parse_home_sections(section: dict[str, Any]) -> list[HomeSection]:
             albums.append(map_album_gql(payload))
         elif wrapper == "ArtistResponseWrapper" and payload.get("__typename") == "Artist":
             artists.append(map_artist_gql(payload))
+        elif wrapper == "PlaylistResponseWrapper" and payload.get("__typename") == "Playlist":
+            # Only real playlists: the uri is what the playlist page opens.
+            if _uri_id(_playlist_uri(payload)) and _playlist_uri(payload).startswith(
+                "spotify:playlist:"
+            ):
+                playlists.append(map_catalog_playlist_gql(payload))
         else:
             t = map_track_from_wrapper(item)
             if t:
                 tracks.append(t)
-    if not tracks and not albums and not artists:
+    if not tracks and not albums and not artists and not playlists:
         return []
 
     sid = _uri_id(section.get("uri")) or re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
@@ -539,6 +546,12 @@ def _parse_home_sections(section: dict[str, Any]) -> list[HomeSection]:
         sections.append(
             HomeSection(
                 id=f"{base}-artists", heading=title, kind="artist", artists=artists
+            )
+        )
+    if playlists:
+        sections.append(
+            HomeSection(
+                id=f"{base}-playlists", heading=title, kind="playlist", playlists=playlists
             )
         )
     return sections

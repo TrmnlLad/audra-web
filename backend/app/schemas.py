@@ -246,10 +246,11 @@ class SearchResults(BaseModel):
 class HomeSection(BaseModel):
     id: str
     heading: str
-    kind: str  # "track" | "album" | "artist"
+    kind: str  # "track" | "album" | "artist" | "playlist"
     tracks: list[Track] = Field(default_factory=list)
     albums: list[Album] = Field(default_factory=list)
     artists: list[Artist] = Field(default_factory=list)
+    playlists: list[CatalogPlaylist] = Field(default_factory=list)
 
 
 class HomeResponse(BaseModel):

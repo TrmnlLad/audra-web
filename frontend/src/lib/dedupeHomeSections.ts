@@ -1,7 +1,8 @@
 import type { HomeSection } from '@/types'
 
 const KIND_PRIORITY: Record<HomeSection['kind'], number> = {
-  album: 3,
+  album: 4,
+  playlist: 3,
   track: 2,
   artist: 1,
 }
