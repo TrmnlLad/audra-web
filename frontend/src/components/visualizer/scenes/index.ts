@@ -6,18 +6,14 @@
  *   2. Implement a `SceneFactory` in a file beside this one.
  *   3. Add it to `FACTORIES` below.
  *
- * Everything else — the switcher UI, persistence, tier gating — follows.
+ * Everything else — tier gating, the renderer's scene swap — follows.
  */
 
 import { tierRank, type QualityTier, type SceneDefinition, type SceneFactory } from '../types'
 import { createChladniScene } from './chladni'
-import { createOrbScene } from './orb'
-import { createRibbonScene } from './ribbon'
 import { SCENE_META } from './meta'
 
 const FACTORIES: Record<string, SceneFactory> = {
-  ribbon: createRibbonScene,
-  orb: createOrbScene,
   chladni: createChladniScene,
 }
 

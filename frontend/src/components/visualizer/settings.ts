@@ -10,10 +10,6 @@ import { useSyncExternalStore } from 'react'
 import type { QualityPreference } from './types'
 
 export interface VisualizerSettings {
-  /** Scene for the mobile now-playing surface. */
-  sceneId: string
-  /** Scene for the desktop surfaces (fullscreen overlay + right panel). */
-  sceneIdDesktop: string
   quality: QualityPreference
   /** Master switch. Off means every surface renders the static gradient. */
   enabled: boolean
@@ -25,9 +21,10 @@ export interface VisualizerSettings {
 
 const STORAGE_KEY = 'audra.visualizer'
 
+// Scene choices (`sceneId`, `sceneIdDesktop`) used to live here. There is one
+// scene now, so a stored choice is ignored rather than migrated: every
+// listener sees the same visualizer whatever an older version saved.
 const DEFAULTS: VisualizerSettings = {
-  sceneId: 'ribbon',
-  sceneIdDesktop: 'chladni',
   quality: 'auto',
   enabled: true,
   showStats: false,
@@ -40,11 +37,6 @@ function load(): VisualizerSettings {
     if (!raw) return DEFAULTS
     const parsed = JSON.parse(raw) as Partial<VisualizerSettings>
     return {
-      sceneId: typeof parsed.sceneId === 'string' ? parsed.sceneId : DEFAULTS.sceneId,
-      sceneIdDesktop:
-        typeof parsed.sceneIdDesktop === 'string'
-          ? parsed.sceneIdDesktop
-          : DEFAULTS.sceneIdDesktop,
       quality:
         parsed.quality === 'auto' ||
         parsed.quality === 'low' ||

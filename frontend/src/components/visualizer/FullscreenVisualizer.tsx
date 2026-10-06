@@ -21,7 +21,6 @@ import { formatTime } from '@/lib/time'
 import { trackCover } from '@/lib/trackCover'
 import { useAudioPulse } from '@/lib/audio/pulse'
 import { Visualizer } from './Visualizer'
-import { SceneSwitcher } from './SceneSwitcher'
 import { VisualizerSettingsMenu } from './VisualizerSettingsMenu'
 import { useVisualizerSettings } from './settings'
 import type { VisualizerStats } from './VisualizerStage'
@@ -142,10 +141,7 @@ export function FullscreenVisualizer({ onClose }: FullscreenVisualizerProps) {
       <Visualizer surface="fullscreen" seed={current?.id} onStats={setStats} />
 
       <div className={cn('viz-chrome viz-chrome--top', !chromeVisible && 'viz-chrome--hidden')}>
-        <div className="flex items-center gap-2">
-          <SceneSwitcher />
-        </div>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           {showStats && stats ? (
             <span className="viz-stats" role="status">
               {stats.fps} fps · {stats.renderMs} ms · {stats.renderer} · {stats.tier}
