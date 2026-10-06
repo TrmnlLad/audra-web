@@ -15,6 +15,7 @@ import { usePlayer } from '@/contexts/PlayerContext'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/time'
 import { detectDeviceKind } from '@/lib/deviceIdentity'
+import { useBackDismiss } from '@/lib/appHistory'
 
 interface DevicePickerProps {
   open: boolean
@@ -49,6 +50,7 @@ function PlayingBars() {
  * which is also how you get it back: tap this device.
  */
 export function DevicePicker({ open, onClose }: DevicePickerProps) {
+  useBackDismiss(open, onClose, 'device-picker')
   const { deviceName, others, remote, transferringTo, selectDevice, playHere } =
     useDevices()
   const { current, isPlaying } = usePlayer()

@@ -8,6 +8,16 @@ import { LibraryProvider } from '@/contexts/LibraryContext'
 import { SpotifySessionProvider } from '@/contexts/SpotifySessionContext'
 import { useBreakpoint } from '@/hooks/useBreakpoint'
 import { useMobileViewport } from '@/hooks/useMobileViewport'
+import {
+  currentView,
+  goBack,
+  goForward,
+  initAppHistory,
+  pushView,
+  replaceView,
+  useAppHistory,
+  useBackDismiss,
+} from '@/lib/appHistory'
 import { Sidebar } from '@/components/sidebar/Sidebar'
 import { TopBar } from '@/components/topbar/TopBar'
 import { MainView } from '@/components/main/MainView'
@@ -74,16 +84,33 @@ function Shell({
   const isDesktop = bp === 'desktop'
   useMobileViewport(isMobile)
 
-  const [view, setView] = useState<View>({ kind: 'home' })
+  // Browser history is the navigation stack, so Android's back gesture (and
+  // the browser's) walks back through pages and closes overlays first. See
+  // lib/appHistory. Initialised before the first read of it below.
+  const [initialEntry] = useState(() => initAppHistory(profile.id))
+  const { entry, maxIdx } = useAppHistory()
+  const view = entry.view
+  const canGoBack = entry.idx > 0
+  const canGoForward = entry.idx < maxIdx
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false)
-  const [history, setHistory] = useState<View[]>([])
-  const [forwardStack, setForwardStack] = useState<View[]>([])
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() =>
+    initialEntry.view.kind === 'search' ? initialEntry.view.query : '',
+  )
   const [panelOpen, setPanelOpen] = useState(true)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
   const [fullscreenVizOpen, setFullscreenVizOpen] = useState(false)
-  const [mobileTab, setMobileTab] = useState<MobileTab>('home')
+  const mobileTab: MobileTab = drawerOpen ? 'library' : view.kind === 'search' ? 'search' : 'home'
+
+  useBackDismiss(drawerOpen, () => setDrawerOpen(false), 'library-drawer')
+  useBackDismiss(nowPlayingOpen, () => setNowPlayingOpen(false), 'now-playing')
+  useBackDismiss(createPlaylistOpen, () => setCreatePlaylistOpen(false), 'create-playlist')
+  useBackDismiss(fullscreenVizOpen, () => setFullscreenVizOpen(false), 'fullscreen-visualizer')
+
+  // Back/forward onto a search page brings its query back into the field.
+  useEffect(() => {
+    if (view.kind === 'search') setQuery(view.query)
+  }, [view])
 
   useEffect(() => {
     if (isLaptop) setPanelOpen(false)
@@ -99,65 +126,43 @@ function Shell({
   }, [isLaptop, isDesktop, isMobile])
 
   const navigate = useCallback((next: View) => {
-    setView((current) => {
-      setHistory((h) => [...h, current])
-      return next
-    })
-    setForwardStack([])
+    pushView(next)
   }, [])
 
-  const back = useCallback(() => {
-    setHistory((h) => {
-      if (h.length === 0) return h
-      setForwardStack((f) => [view, ...f])
-      setView(h[h.length - 1])
-      return h.slice(0, -1)
-    })
-  }, [view])
-
-  const forward = useCallback(() => {
-    setForwardStack((f) => {
-      if (f.length === 0) return f
-      setHistory((h) => [...h, view])
-      setView(f[0])
-      return f.slice(1)
-    })
-  }, [view])
+  const back = useCallback(() => goBack(), [])
+  const forward = useCallback(() => goForward(), [])
 
   const goHome = useCallback(() => {
-    setHistory([])
-    setForwardStack([])
-    setView({ kind: 'home' })
     setQuery('')
-    setMobileTab('home')
+    if (currentView().kind !== 'home') pushView({ kind: 'home' })
   }, [])
 
   const onSearch = useCallback((q: string) => {
     setQuery(q)
+    const onSearchPage = currentView().kind === 'search'
     if (!q.trim()) {
-      setView((v) => (v.kind === 'search' ? { kind: 'home' } : v))
-      if (isMobile) setMobileTab('home')
+      // Clearing the field leaves search in place of the search page, so
+      // back still returns to wherever the listener searched from.
+      if (onSearchPage) replaceView({ kind: 'home' })
       return
     }
-    if (isMobile) setMobileTab('search')
-    setView((v) => {
-      if (v.kind === 'search') return { kind: 'search', query: q }
-      setHistory((h) => [...h, v])
-      return { kind: 'search', query: q }
-    })
-  }, [isMobile])
+    // Each keystroke refines the same page; back leaves search in one step.
+    if (onSearchPage) replaceView({ kind: 'search', query: q })
+    else pushView({ kind: 'search', query: q })
+  }, [])
 
-  const handleMobileTab = useCallback((tab: MobileTab) => {
-    setMobileTab(tab)
-    if (tab === 'home') {
-      setView({ kind: 'home' })
-      setQuery('')
-    } else if (tab === 'search') {
-      setView({ kind: 'search', query })
-    } else if (tab === 'library') {
-      setDrawerOpen(true)
-    }
-  }, [query])
+  const handleMobileTab = useCallback(
+    (tab: MobileTab) => {
+      if (tab === 'home') {
+        goHome()
+      } else if (tab === 'search') {
+        if (currentView().kind !== 'search') pushView({ kind: 'search', query })
+      } else if (tab === 'library') {
+        setDrawerOpen(true)
+      }
+    },
+    [goHome, query],
+  )
 
   const handleCreatePlaylist = useCallback(() => {
     setCreatePlaylistOpen(true)
@@ -176,10 +181,6 @@ function Shell({
   const showRightOverlay = isLaptop && panelOpen
   const spotifySession = useSpotifySession()
 
-  const displayView: View =
-    isMobile && mobileTab === 'home' && view.kind === 'search'
-      ? { kind: 'home' }
-      : view
 
   return (
     <>
@@ -199,8 +200,8 @@ function Shell({
         userName={profile.display_name}
         query={query}
         isMobile={isMobile}
-        canGoBack={history.length > 0}
-        canGoForward={forwardStack.length > 0}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
         onHome={goHome}
         onBack={back}
         onForward={forward}
@@ -248,9 +249,9 @@ function Shell({
         ) : null}
 
         <MainView
-          view={displayView}
+          view={view}
           profile={profile}
-          canGoBack={history.length > 0}
+          canGoBack={canGoBack}
           onBack={back}
           navigate={navigate}
           onLogout={onLogout}

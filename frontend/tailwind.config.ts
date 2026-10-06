@@ -6,6 +6,12 @@ import type { Config } from 'tailwindcss'
  */
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // `hover:` only where a real hover exists. On touch screens a tap leaves
+  // :hover stuck on the element until the next tap elsewhere, so cards stayed
+  // highlighted, buttons stayed scaled up and hidden controls stayed revealed.
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
   theme: {
     extend: {
       colors: {
