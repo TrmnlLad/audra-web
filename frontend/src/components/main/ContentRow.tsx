@@ -1,5 +1,6 @@
 import type { HomeSection, Track } from '@/types'
 import { albumCover, artistImage, trackCover } from '@/lib/trackCover'
+import { playlistSubtitle } from '@/lib/playlistSubtitle'
 import { MediaCard } from './MediaCard'
 
 interface ContentRowProps {
@@ -8,15 +9,17 @@ interface ContentRowProps {
   onPlayTrack: (track: Track, queue: Track[]) => void
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
+  onOpenPlaylist: (id: string) => void
 }
 
-/** A titled horizontal section of cards (tracks, albums, or artists). */
+/** A titled horizontal section of cards (tracks, albums, artists, or playlists). */
 export function ContentRow({
   section,
   playingTrackId,
   onPlayTrack,
   onOpenAlbum,
   onOpenArtist,
+  onOpenPlaylist,
 }: ContentRowProps) {
   return (
     <section className="mt-8" aria-labelledby={`heading-${section.id}`}>
@@ -66,6 +69,17 @@ export function ContentRow({
               image={artistImage(a)}
               kind="artist"
               onOpen={() => onOpenArtist(a.id)}
+            />
+          ))}
+        {section.kind === 'playlist' &&
+          section.playlists.map((p) => (
+            <MediaCard
+              key={p.id}
+              title={p.name}
+              subtitle={playlistSubtitle(p)}
+              image={p.cover_large ?? p.cover}
+              kind="playlist"
+              onOpen={() => onOpenPlaylist(p.id)}
             />
           ))}
       </div>

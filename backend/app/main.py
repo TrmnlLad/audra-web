@@ -25,7 +25,6 @@ from .routers import (
 )
 from .services import http_client, playback_resolver, youtube_fast, ytdlp
 from .services.spotify_session_keeper import spotify_session_keeper
-from .services.spotify_guest_pool_keeper import spotify_guest_pool_keeper
 
 
 def _configure_logging() -> None:
@@ -286,7 +285,6 @@ async def lifespan(_app: FastAPI):
     )
     http_client.set_client(client)
     keeper = asyncio.create_task(spotify_session_keeper())
-    pool_keeper = asyncio.create_task(spotify_guest_pool_keeper())
     # Re-extracts recently played tracks before their signed URLs expire, so
     # yesterday's songs are still instant this morning.
     refresher = asyncio.create_task(playback_resolver.refresher())
@@ -294,12 +292,9 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         refresher.cancel()
-        pool_keeper.cancel()
         keeper.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await refresher
-        with contextlib.suppress(asyncio.CancelledError):
-            await pool_keeper
         with contextlib.suppress(asyncio.CancelledError):
             await keeper
         await youtube_fast.aclose()

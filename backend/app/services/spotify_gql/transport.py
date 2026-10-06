@@ -17,6 +17,7 @@ import httpx
 from ..spotify_auth import SpotifyAuthError, _spotify_client, force_refresh_token
 from ..spotify_guest_session import (
     effective_gql_profile_id,
+    get_guest_headers,
     invalidate_pathfinder_headers,
     profile_uses_guest_metadata,
     resolve_pathfinder_headers,
@@ -49,36 +50,50 @@ async def pathfinder_query(
     method: str = "GET",
     version: int = 1,
     own_session: bool = False,
+    anonymous: bool = False,
 ) -> dict[str, Any]:
     """Run a persisted Pathfinder query.
 
     `own_session=True` forces this profile's own credentials instead of the
     guest-pool relay. Use it for every personal-data read (library import) —
     see `resolve_pathfinder_headers`.
+
+    `anonymous=True` sends the query as a logged-out web player, with no
+    account behind it. Use it for every read whose *answer* Spotify
+    personalises (the home feed) on behalf of someone who is not the account
+    owner: through a relay, that answer is the relay owner's listening.
+    `profile_id` is then only carried for the call's signature.
     """
+    if anonymous and own_session:
+        raise ValueError("anonymous and own_session are mutually exclusive")
     last_error: SpotifyAuthError | None = None
     url = PATHFINDER_V2 if version == 2 else PATHFINDER_V1
-    via_guest = not own_session and profile_uses_guest_metadata(profile_id)
+    via_guest = (
+        not anonymous and not own_session and profile_uses_guest_metadata(profile_id)
+    )
 
     for attempt in range(3):
         force = attempt > 0
-        if force:
-            invalidate_pathfinder_headers(profile_id, own_session=own_session)
-        if attempt == 2:
-            refresh_id = (
-                effective_gql_profile_id(profile_id) if via_guest else profile_id
-            )
-            if not via_guest or refresh_id != profile_id:
-                try:
-                    await force_refresh_token(refresh_id)
-                except SpotifyAuthError as exc:
-                    last_error = exc
-                    if not via_guest:
-                        break
+        if anonymous:
+            headers = await get_guest_headers(force_refresh=force)
+        else:
+            if force:
+                invalidate_pathfinder_headers(profile_id, own_session=own_session)
+            if attempt == 2:
+                refresh_id = (
+                    effective_gql_profile_id(profile_id) if via_guest else profile_id
+                )
+                if not via_guest or refresh_id != profile_id:
+                    try:
+                        await force_refresh_token(refresh_id)
+                    except SpotifyAuthError as exc:
+                        last_error = exc
+                        if not via_guest:
+                            break
 
-        headers = await resolve_pathfinder_headers(
-            profile_id, force_refresh=force, own_session=own_session
-        )
+            headers = await resolve_pathfinder_headers(
+                profile_id, force_refresh=force, own_session=own_session
+            )
         try:
             async with _spotify_client() as client:
                 body = await _execute_pathfinder(

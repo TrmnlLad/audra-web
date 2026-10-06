@@ -1,5 +1,6 @@
 import type { HomeSection, Track } from '@/types'
 import { albumCover, artistImage, trackCover } from '@/lib/trackCover'
+import { playlistSubtitle } from '@/lib/playlistSubtitle'
 import { MobileCarouselCard } from './MobileCarouselCard'
 import { MobileCarouselRow } from './MobileCarouselRow'
 
@@ -11,6 +12,7 @@ interface MobileHomeSectionProps {
   onTogglePlayback: () => void
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
+  onOpenPlaylist: (id: string) => void
 }
 
 export function MobileHomeSection({
@@ -21,6 +23,7 @@ export function MobileHomeSection({
   onTogglePlayback,
   onOpenAlbum,
   onOpenArtist,
+  onOpenPlaylist,
 }: MobileHomeSectionProps) {
   const trackActive = (id: string) => playingTrackId === id
 
@@ -66,6 +69,19 @@ export function MobileHomeSection({
               kind="artist"
               seed={artist.id}
               onOpen={() => onOpenArtist(artist.id)}
+            />
+          ))
+        : null}
+      {section.kind === 'playlist'
+        ? section.playlists.map((playlist) => (
+            <MobileCarouselCard
+              key={playlist.id}
+              title={playlist.name}
+              subtitle={playlistSubtitle(playlist)}
+              image={playlist.cover_large ?? playlist.cover ?? null}
+              kind="playlist"
+              seed={playlist.id}
+              onOpen={() => onOpenPlaylist(playlist.id)}
             />
           ))
         : null}

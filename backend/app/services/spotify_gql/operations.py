@@ -65,12 +65,15 @@ async def search_desktop(profile_id: int, query: str, *, limit: int = 20) -> dic
     )
 
 
-async def query_artist_overview(profile_id: int, artist_uri: str) -> dict[str, Any]:
+async def query_artist_overview(
+    profile_id: int, artist_uri: str, *, anonymous: bool = False
+) -> dict[str, Any]:
     return await pathfinder_query(
         profile_id,
         operation_name="queryArtistOverview",
         variables={"uri": artist_uri},
         sha256_hash=HASH_QUERY_ARTIST_OVERVIEW,
+        anonymous=anonymous,
     )
 
 
@@ -115,8 +118,15 @@ async def get_album_full(profile_id: int, album_uri: str) -> dict[str, Any]:
 
 
 async def fetch_home(
-    profile_id: int, *, limit: int = 10, own_session: bool = False
+    profile_id: int,
+    *,
+    limit: int = 10,
+    own_session: bool = False,
+    anonymous: bool = False,
 ) -> dict[str, Any]:
+    """Spotify's home feed. It is personalised to whoever's token sends it, so
+    callers must pass `own_session=True` (the listener's own account) or
+    `anonymous=True` (logged-out editorial home) — never the relay default."""
     return await pathfinder_query(
         profile_id,
         operation_name="home",
@@ -128,10 +138,15 @@ async def fetch_home(
         },
         sha256_hash=HASH_HOME,
         own_session=own_session,
+        anonymous=anonymous,
     )
 
 
-async def fetch_whats_new(profile_id: int, *, limit: int = 20) -> dict[str, Any]:
+async def fetch_whats_new(
+    profile_id: int, *, limit: int = 20, own_session: bool = False
+) -> dict[str, Any]:
+    """New releases from the artists the token's account follows — personal,
+    so only ever with `own_session=True`."""
     return await pathfinder_query(
         profile_id,
         operation_name="queryWhatsNewFeed",
@@ -144,6 +159,7 @@ async def fetch_whats_new(profile_id: int, *, limit: int = 20) -> dict[str, Any]
         sha256_hash=HASH_WHATS_NEW,
         method="POST",
         version=2,
+        own_session=own_session,
     )
 
 

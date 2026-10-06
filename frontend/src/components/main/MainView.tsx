@@ -123,6 +123,7 @@ export function MainView({
           onPlayTrack={playTrack}
           onOpenAlbum={openAlbum}
           onOpenArtist={openArtist}
+          onOpenPlaylist={openCatalogPlaylist}
           onOpenProfile={() => navigate({ kind: 'profile' })}
         />
       )}

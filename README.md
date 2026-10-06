@@ -116,6 +116,10 @@ build.
   At least one profile on *your* instance needs to connect a Spotify account
   (in the app: **Settings → Spotify**). Other profiles on that instance then
   share that connection for browsing. A free account works for metadata.
+  Sharing covers catalog reads only. Each profile's home feed is its own:
+  a new profile sees Spotify's logged-out home, and personal rows are built
+  from that profile's own likes and plays, never from the connected account's
+  listening (`backend/app/services/home_feed.py`).
 - **YouTube:** no account needed.
 
 You are responsible for using Spotify and YouTube in line with their terms of

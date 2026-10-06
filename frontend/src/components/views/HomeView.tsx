@@ -12,8 +12,10 @@ import { Loading, ErrorState } from '@/components/ui/Status'
 import { useSpotifySession } from '@/contexts/SpotifySessionContext'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
 
+// v2: home feeds are per-profile now. Anything cached under v1 may be the
+// old shared feed (other profiles' listening) and must never be shown again.
 function homeCacheKey(profileId: number) {
-  return `audra:home:${profileId}`
+  return `audra:home:v2:${profileId}`
 }
 
 function readHomeCache(profileId: number): HomeResponse | null {
@@ -43,6 +45,7 @@ interface HomeViewProps {
   onPlayTrack: (track: Track, queue: Track[]) => void
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
+  onOpenPlaylist: (id: string) => void
   onOpenProfile?: () => void
 }
 
@@ -63,6 +66,7 @@ export function HomeView({
   onPlayTrack,
   onOpenAlbum,
   onOpenArtist,
+  onOpenPlaylist,
   onOpenProfile,
 }: HomeViewProps) {
   const { track: current, isPlaying, toggle } = usePlaybackSurface()
@@ -133,6 +137,7 @@ export function HomeView({
         onTogglePlayback={toggle}
         onOpenAlbum={onOpenAlbum}
         onOpenArtist={onOpenArtist}
+        onOpenPlaylist={onOpenPlaylist}
       />
     )
   }
@@ -194,6 +199,7 @@ export function HomeView({
           onPlayTrack={onPlayTrack}
           onOpenAlbum={onOpenAlbum}
           onOpenArtist={onOpenArtist}
+          onOpenPlaylist={onOpenPlaylist}
         />
       ))}
     </div>

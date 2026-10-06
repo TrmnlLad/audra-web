@@ -29,6 +29,7 @@ interface MobileHomeViewProps {
   onTogglePlayback: () => void
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
+  onOpenPlaylist: (id: string) => void
 }
 
 /** Spotify-style mobile home: filter chips, 2-col quick tiles, horizontal rows. */
@@ -45,6 +46,7 @@ export function MobileHomeView({
   onTogglePlayback,
   onOpenAlbum,
   onOpenArtist,
+  onOpenPlaylist,
 }: MobileHomeViewProps) {
   const kind = FILTER_KIND[filter]
   const filtered = kind ? data.sections.filter((s) => s.kind === kind) : data.sections
@@ -106,6 +108,7 @@ export function MobileHomeView({
           onTogglePlayback={onTogglePlayback}
           onOpenAlbum={onOpenAlbum}
           onOpenArtist={onOpenArtist}
+          onOpenPlaylist={onOpenPlaylist}
         />
       ))}
     </div>
