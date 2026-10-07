@@ -173,8 +173,29 @@ def bot_blocked() -> bool:
         return False
 
 
+# A per-video age gate, which YouTube also words as "Sign in to confirm…"
+# ("Sign in to confirm your age"). It is a fact about one video, not about
+# this server: it must never trip the server-wide anti-bot cooldown, which
+# switches the instant-start path off and slows extraction for every
+# listener. Explicit music videos are routinely age-gated, so the old
+# substring match turned ordinary searches into 30s outages.
+_AGE_GATE_MARKERS = (
+    "confirm your age",
+    "age-restricted",
+    "age restricted",
+    "inappropriate for some users",
+)
+
+
+def is_age_gate_text(text: str) -> bool:
+    low = (text or "").lower()
+    return any(m in low for m in _AGE_GATE_MARKERS)
+
+
 def is_bot_block_text(text: str) -> bool:
     low = (text or "").lower()
+    if is_age_gate_text(low):
+        return False
     return any(m in low for m in _BOT_BLOCK_MARKERS)
 
 
@@ -1221,9 +1242,11 @@ def _url_from_info(info: dict) -> str | None:
     return str(audio_only[0]["url"])
 
 
-# YouTube's anti-bot wall. When this fires no player client returns formats and
-# nothing on the Mac fixes it — it needs a fresh yt-dlp (or it clears itself).
-# Logged distinctly so it is greppable instead of hiding as a generic failure.
+# YouTube's anti-bot wall ("Sign in to confirm you're not a bot"). When this
+# fires no player client returns formats and nothing on the Mac fixes it — it
+# needs a fresh yt-dlp (or it clears itself). Logged distinctly so it is
+# greppable instead of hiding as a generic failure. The age gate shares the
+# "sign in to confirm" wording and is excluded by `is_bot_block_text`.
 _BOT_BLOCK_MARKERS = (
     "sign in to confirm",
     "not a bot",

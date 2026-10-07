@@ -412,8 +412,11 @@ async def _fetch_bridge(video_id: str) -> Bridge | None:
         if ytdlp.is_bot_block_text(reason):
             ytdlp.note_bot_block()
         # A single unplayable video (age gate, region) is not the client
-        # breaking, so only systemic statuses count against the breaker.
-        if status in (None, "LOGIN_REQUIRED", "ERROR"):
+        # breaking, so only systemic statuses count against the breaker. An
+        # age gate arrives as LOGIN_REQUIRED too, so it is told apart by its
+        # reason; counting it let a run of explicit videos open the breaker
+        # and switch instant starts off for everyone.
+        if status in (None, "LOGIN_REQUIRED", "ERROR") and not ytdlp.is_age_gate_text(reason):
             bridge_breaker.failure(f"status {status}")
         return None
     bridge_breaker.success()
