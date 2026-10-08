@@ -14,10 +14,12 @@
  *     before anything else can fail, and there is a rescue path that wires the
  *     source straight to the destination if analyser setup throws.
  *
- *  3. An AudioContext starts suspended and can be suspended again by the OS
- *     (iOS does this aggressively on screen lock). A suspended context with a
- *     media-element source means SILENCE, so every plausible wake-up signal
- *     resumes it. Resumes are event-driven — never polled from a rAF loop.
+ *  3. An AudioContext starts suspended and can be stopped again by the OS
+ *     (`suspended`, or `interrupted` on iOS after a call, Siri or a long time
+ *     in the background). A stopped context with a media-element source means
+ *     SILENCE, so every plausible wake-up signal resumes it, including every
+ *     user gesture for the life of the app. Resumes are event-driven — never
+ *     polled from a rAF loop.
  */
 
 import type { AnalyserSettings } from './types.ts'
@@ -231,36 +233,68 @@ export function setElementVolume(element: HTMLAudioElement, level: number): void
   output.gain.setTargetAtTime(v, now, 0.012)
 }
 
-/** Resume the context if it is suspended. Safe to call repeatedly. */
+/** Resume the context unless it is already running. Safe to call repeatedly. */
 export function resumeGraph(graph: AudioGraph): void {
-  if (graph.ctx.state === 'running') return
+  const state = graph.ctx.state as string
+  if (state === 'running' || state === 'closed') return
   void graph.ctx.resume().catch(() => undefined)
 }
 
 /**
- * Wire up every signal that should wake a suspended context.
+ * Whether the OS has stopped this context: `suspended` everywhere, and also
+ * `interrupted` on WebKit (iOS) after a call, Siri, another app taking the
+ * audio session, or hours in the background. Either way the element routed
+ * through it is silent and, on WebKit, stuck at 0:00 while it says it is
+ * playing.
+ */
+function isStopped(graph: AudioGraph): boolean {
+  const state = graph.ctx.state as string
+  return state === 'suspended' || state === 'interrupted'
+}
+
+/** User gestures, after which WebKit allows `AudioContext.resume()`. */
+const GESTURES = ['pointerdown', 'touchend', 'keydown', 'click'] as const
+
+/**
+ * Wire up every signal that should wake a stopped context.
  *
- * A suspended context is not a degraded visualizer — it is silent playback, so
+ * A stopped context is not a degraded visualizer — it is silent playback, so
  * this is a correctness requirement rather than a polish one.
+ *
+ * Regression (2026-10-08): this used to listen for only the *first* gesture
+ * after the graph was built, and only for `suspended`. iOS interrupted the
+ * context while the app sat in the background; every later play then sat at
+ * 0:00 "playing", because iOS only lets `resume()` succeed inside a gesture
+ * and no gesture listener was left. The only escape was killing the app.
  */
 function installKeepAlive(graph: AudioGraph): void {
   if (guarded.has(graph.element)) return
   guarded.add(graph.element)
 
   const wake = () => resumeGraph(graph)
+  const wakeIfStopped = () => {
+    if (isStopped(graph)) wake()
+  }
+
+  // Every gesture, for the life of the app. Cheap when the context is running
+  // (a state read), and the tap that starts a song is exactly the moment iOS
+  // will let a stopped context resume.
+  const always = { capture: true, passive: true } as const
+  for (const type of GESTURES) window.addEventListener(type, wakeIfStopped, always)
 
   graph.element.addEventListener('play', wake)
   graph.element.addEventListener('playing', wake)
   graph.ctx.addEventListener('statechange', () => {
     // Only chase the context awake while the element actually wants to play;
     // resuming under a user-initiated pause would fight the player.
-    if (graph.ctx.state === 'suspended' && !graph.element.paused) wake()
+    if (isStopped(graph) && !graph.element.paused) wake()
   })
+  const wakeIfPlaying = () => {
+    if (!graph.element.paused) wakeIfStopped()
+  }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !graph.element.paused) wake()
+    if (document.visibilityState === 'visible') wakeIfPlaying()
   })
-  // First gesture after construction, in case the graph was built before one.
-  const once = { once: true, passive: true } as const
-  window.addEventListener('pointerdown', wake, once)
-  window.addEventListener('keydown', wake, once)
+  window.addEventListener('pageshow', wakeIfPlaying)
+  window.addEventListener('focus', wakeIfPlaying)
 }
