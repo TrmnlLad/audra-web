@@ -1714,10 +1714,29 @@
     @apply max-w-[8rem] opacity-40;
   }
 
+  /* "Back to player" escape hatch. Hidden (and non-interactive) in normal mode;
+     fades in as a tappable glass pill once immersive hides the chrome, so there
+     is always an obvious, labelled way back to the controls. */
+  .viz-np__resume {
+    @apply pointer-events-none absolute bottom-10 left-1/2 z-20 flex -translate-x-1/2
+           items-center gap-1.5 rounded-full px-4 py-2 text-caption font-semibold
+           text-content opacity-0;
+    background: rgb(0 0 0 / 0.55);
+    border: 1px solid rgb(255 255 255 / 0.16);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .viz-np--immersive .viz-np__resume {
+    @apply pointer-events-auto opacity-100;
+  }
+
   .viz-np__header,
   .viz-np__meta,
   .viz-np__controls,
-  .viz-np__art-btn {
+  .viz-np__art-btn,
+  .viz-np__resume {
     @apply transition-all duration-500 ease-smooth;
   }
 

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import {
   ChevronDown,
+  ChevronUp,
   Heart,
   Laptop2,
   ListVideo,
@@ -234,6 +235,22 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
           </div>
         </div>
       </div>
+
+      {/* Immersive escape hatch: a clear, thumb-reachable affordance back to the
+          player. The faded thumbnail alone wasn't discoverable — users tapped
+          the art by accident and couldn't tell how to return to the controls.
+          Only interactive while immersive; CSS fades it with the rest. */}
+      <button
+        type="button"
+        onClick={toggleImmersive}
+        aria-hidden={!immersive}
+        tabIndex={immersive ? 0 : -1}
+        className="viz-np__resume"
+      >
+        <ChevronUp size={18} strokeWidth={2.5} />
+        Back to player
+      </button>
+
       <DevicePicker open={devicesOpen} onClose={() => setDevicesOpen(false)} />
     </div>
   )
