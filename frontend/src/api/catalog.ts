@@ -1,3 +1,4 @@
+import { isSoundCloudId, type SearchCatalog } from '@/lib/catalogSource'
 import axios from 'axios'
 import { rememberStreamVersion, streamUrl } from '@/lib/streamUrl'
 import { api } from './client'
@@ -45,9 +46,17 @@ export async function fetchHomeSection(
 export async function search(
   query: string,
   profileId?: number,
+  catalog: SearchCatalog = 'spotify',
 ): Promise<SearchResults> {
   const { data } = await api.get<SearchResults>('/search', {
-    params: { q: query, limit: 20, ...catalogParams(profileId) },
+    params: {
+      q: query,
+      limit: 20,
+      ...catalogParams(profileId),
+      // Spotify is the default and is never named, so its requests (and
+      // cache keys) are exactly what they were before SoundCloud existed.
+      ...(catalog === 'soundcloud' ? { catalog } : {}),
+    },
   })
   return data
 }
@@ -299,7 +308,8 @@ const inflightWarm = new Map<string, Promise<StreamInfo>>()
 
 function warmTimeoutMs(trackId: string, override?: number): number {
   if (override != null) return override
-  return trackId.startsWith('spotify:') ? 90_000 : 45_000
+  // Both catalogs resolve through YouTube; only legacy ids are quicker to give up on.
+  return trackId.startsWith('spotify:') || isSoundCloudId(trackId) ? 90_000 : 45_000
 }
 
 async function warmStreamWithRetries(

@@ -3,6 +3,7 @@ import type { MediaKind, Track } from '@/types'
 import { CoverArt } from '@/components/ui/CoverArt'
 import { PlayButton } from '@/components/ui/PlayButton'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
 
 interface CollectionHeroProps {
   kind: MediaKind
@@ -21,6 +22,8 @@ interface CollectionHeroProps {
   badge?: string | null
   /** Extra controls beside the play button (e.g. "Save to Your Library"). */
   actions?: ReactNode
+  /** The page is a SoundCloud album, playlist or artist, not Spotify's. */
+  fromSoundCloud?: boolean
 }
 
 /** Large header for Liked/Playlist/Album/Artist detail views. */
@@ -36,6 +39,7 @@ export function CollectionHero({
   description,
   badge,
   actions,
+  fromSoundCloud = false,
 }: CollectionHeroProps) {
   const { track: current, isPlaying, toggle, playTracks } = usePlaybackSurface()
   const isThisPlaying =
@@ -67,6 +71,7 @@ export function CollectionHero({
         <div className="min-w-0 pb-2 text-center sm:text-left">
           <p className="flex items-center justify-center gap-2 text-label font-semibold text-content sm:justify-start">
             {typeLabel}
+            {fromSoundCloud ? <SoundCloudBadge /> : null}
             {badge ? (
               <span className="rounded-pill bg-content/15 px-2 py-0.5 text-caption font-semibold text-content">
                 {badge}

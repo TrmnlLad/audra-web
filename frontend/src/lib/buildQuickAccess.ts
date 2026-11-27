@@ -1,3 +1,4 @@
+import { isSoundCloudId } from '@/lib/catalogSource'
 import type { MetadataSource } from '@/api/profiles'
 import type { Track } from '@/types'
 
@@ -15,10 +16,11 @@ export function trackMatchesMetadataSource(
   trackId: string,
   _source: MetadataSource,
 ): boolean {
-  // Both access modes read the same Spotify catalog. Legacy (pre-removal
-  // Deezer) library rows are left out of quick access: they still play from
-  // the library, but their album/artist links no longer open.
-  return trackId.startsWith('spotify:')
+  // Both access modes read the same Spotify catalog, and SoundCloud tracks
+  // open and play the same way. Legacy (pre-removal Deezer) library rows are
+  // left out of quick access: they still play from the library, but their
+  // album/artist links no longer open.
+  return trackId.startsWith('spotify:') || isSoundCloudId(trackId)
 }
 
 function filterForSource(tracks: Track[], source: MetadataSource): Track[] {

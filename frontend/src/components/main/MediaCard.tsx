@@ -6,6 +6,8 @@ import { CoverArt } from '@/components/ui/CoverArt'
 import { PlayButton } from '@/components/ui/PlayButton'
 import { cn } from '@/lib/cn'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { isSoundCloudId } from '@/lib/catalogSource'
 
 interface MediaCardProps {
   title: string
@@ -21,6 +23,8 @@ interface MediaCardProps {
   onAddToLibrary?: () => void
   /** When set on a track card, warms the stream cache on pointer down. */
   trackId?: string
+  /** Mark the card as a SoundCloud item (implied by a SoundCloud `trackId`). */
+  fromSoundCloud?: boolean
   className?: string
 }
 
@@ -37,8 +41,10 @@ export function MediaCard({
   onPlay,
   onAddToLibrary,
   trackId,
+  fromSoundCloud = false,
   className,
 }: MediaCardProps) {
+  const soundCloud = fromSoundCloud || isSoundCloudId(trackId)
   /*
    * Transport state comes from context, not from props.
    *
@@ -80,6 +86,7 @@ export function MediaCard({
           seed={`${title}-${subtitle}`}
           className="aspect-square w-full shadow-card transition-shadow duration-200 group-hover:shadow-card-lift"
         />
+        {soundCloud ? <SoundCloudBadge variant="overlay" className="absolute left-2 top-2" /> : null}
         {showAddToLibrary && onAddToLibrary ? (
           <div className="play-reveal absolute right-2 top-2">
             <button

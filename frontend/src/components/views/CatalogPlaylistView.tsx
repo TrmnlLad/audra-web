@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import { Check, Loader2, Plus } from 'lucide-react'
 import {
   CATALOG_PLAYLIST_PAGE,
@@ -139,6 +140,7 @@ export function CatalogPlaylistView({ id, profileId, onOpenLibraryPlaylist }: Ca
       <CollectionHero
         kind="playlist"
         typeLabel="Playlist"
+        fromSoundCloud={isSoundCloudId(id)}
         badge={data.official ? 'Official' : null}
         title={data.name}
         image={data.cover_large ?? data.cover}

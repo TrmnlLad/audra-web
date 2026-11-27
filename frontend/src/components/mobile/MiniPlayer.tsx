@@ -1,4 +1,6 @@
 import { Heart, Loader2, Pause, Play } from 'lucide-react'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import { useLibrary } from '@/contexts/LibraryContext'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
 import { CoverArt } from '@/components/ui/CoverArt'
@@ -41,7 +43,15 @@ export function MiniPlayer({ onExpand }: MiniPlayerProps) {
             {isRemote ? (
               <span className="text-audra">Playing on {remoteName}</span>
             ) : (
-              (error ?? (loading && !isPlaying ? 'Loading…' : current.artist))
+              (error ??
+                (loading && !isPlaying ? (
+                  'Loading…'
+                ) : (
+                  <>
+                    {isSoundCloudId(current.id) ? <SoundCloudBadge variant="icon" className="mr-1.5" /> : null}
+                    {current.artist}
+                  </>
+                )))
             )}
           </p>
         </div>

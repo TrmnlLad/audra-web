@@ -1,3 +1,5 @@
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import {
   Heart,
   Laptop2,
@@ -121,6 +123,7 @@ export function PlayerBar({
                 onClick={() => current.artist_id && onOpenArtist?.(current.artist_id)}
                 className="line-clamp-1 text-caption text-subdued transition-colors hover:text-content hover:underline"
               >
+                {isSoundCloudId(current.id) ? <SoundCloudBadge variant="icon" className="mr-1.5" /> : null}
                 <ExplicitBadge explicit={current.explicit} className="mr-1" />
                 {current.artist}
               </button>

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 LEGACY_SOURCE = "deezer"
 
-VALID_SOURCES = frozenset({"deezer", "spotify"})
+VALID_SOURCES = frozenset({"deezer", "spotify", "soundcloud"})
 
 
 def parse_entity_id(value: str, *, default_source: str = "deezer") -> tuple[str, str]:
