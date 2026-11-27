@@ -40,6 +40,10 @@ import {
   missedAckAction,
   commandExpired,
   stateDiverged,
+  pendingChoice,
+  supersededCommands,
+  isEchoTransfer,
+  type PendingChange,
   type RemoteSample,
 } from '@/lib/remotePlayback'
 import { fetchTrack } from '@/api/catalog'
@@ -207,8 +211,17 @@ const BEAT_RETRY_MS = 1_000
  * request rather than a tick-tock, and lands in the same breath as a push.
  */
 export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
-  const { current, isPlaying, elapsed, duration, volume, queue, local, registerRemoteSink } =
-    usePlayer()
+  const {
+    current,
+    isPlaying,
+    loading,
+    elapsed,
+    duration,
+    volume,
+    queue,
+    local,
+    registerRemoteSink,
+  } = usePlayer()
 
   const deviceId = useMemo(() => getDeviceId(), [])
   const [deviceName, setDeviceName] = useState(() => getDeviceName())
@@ -225,8 +238,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
 
   // Live state for the loops, which must not re-subscribe on every tick of
   // `elapsed` — a long-poll that restarted every second would be pointless.
-  const stateRef = useRef({ current, isPlaying, elapsed, duration, volume, queue })
-  stateRef.current = { current, isPlaying, elapsed, duration, volume, queue }
+  const stateRef = useRef({ current, isPlaying, loading, elapsed, duration, volume, queue })
+  stateRef.current = { current, isPlaying, loading, elapsed, duration, volume, queue }
   // Always the *local* transport: these run commands that arrived from a peer,
   // and must drive this device's audio rather than bouncing back out again.
   const actionsRef = useRef(local)
@@ -240,19 +253,16 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
   /** Last reading taken *of the target*, the base for the running clock. */
   const sampleRef = useRef<RemoteSample | null>(null)
   /** What we are showing ahead of confirmation, and the ack that retires it. */
-  const optimisticRef = useRef<{
-    sample: RemoteSample
-    /** Set when the command also changes *what* is playing, not just where. */
-    track?: Track | null
-    ackId: number | null
-    deadline: number
+  const optimisticRef = useRef<(PendingChange & {
     /**
      * Retire when the target is seen playing the predicted track. For a
      * hand-off relayed through another device, whose ack id this session
      * never learns.
      */
     settleOnState?: boolean
-  } | null>(null)
+  }) | null>(null)
+  /** The song a transfer last started here, from the top, and when. */
+  const lastTransferRef = useRef<{ trackId: string; at: number } | null>(null)
   /** Last state this device reported about itself. */
   const beatRef = useRef<RemoteSample | null>(null)
   /** Highest command id this device has executed. */
@@ -529,11 +539,26 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
       if (!tracks.length) return
       const a = actionsRef.current
       const index = Math.max(0, Math.min(payload.index ?? 0, tracks.length - 1))
+      const position = Math.max(0, payload.position ?? 0)
+      const trackId = tracks[index]?.id
+      const now = performance.now()
+      // The same song, from the top, that a transfer started here a moment
+      // ago: it is already opening. Restarting it is how a chosen song stalled.
+      const s = stateRef.current
+      if (
+        s.current?.id === trackId &&
+        (s.isPlaying || s.loading) &&
+        isEchoTransfer(lastTransferRef.current, trackId, position, now)
+      ) {
+        setRemoteTarget(null)
+        return
+      }
+      if (trackId && position <= 2) lastTransferRef.current = { trackId, at: now }
       // The resume point is handed to the loader rather than chased with a
       // timer afterwards: it is applied the moment the source has metadata, so
       // both screens show the same position instead of one starting at 0:00 and
       // catching up a second later.
-      a.playTracks(tracks, index, Math.max(0, payload.position ?? 0))
+      a.playTracks(tracks, index, position)
       if (payload.playing === false) {
         window.setTimeout(() => {
           if (stateRef.current.isPlaying) actionsRef.current.toggle()
@@ -577,8 +602,20 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
         if (!commands.length) continue
 
         const a = actionsRef.current
-        for (const cmd of commands) {
+        const moot = supersededCommands(commands)
+        // A transfer followed by a yield in the same delivery: the music was
+        // sent here and asked for straight back. Playing it here first would
+        // only start a stream to stop it again, and the yield would read the
+        // old song from `stateRef` (React has not re-rendered mid-loop) and
+        // hand *that* back. Pass the transferred song on instead.
+        const lastYield = commands.map((c) => c.command).lastIndexOf('yield')
+        let passOn: NonNullable<DeviceCommand['payload']> | null = null
+        for (const [i, cmd] of commands.entries()) {
           const payload = cmd.payload ?? {}
+          if (moot.has(cmd.id)) {
+            executedRef.current = Math.max(executedRef.current, cmd.id)
+            continue
+          }
           // A command that reached a frozen phone arrives when it wakes, which
           // may be long after it meant anything. Acknowledge it (so nobody
           // keeps waiting on it) but do not act: music must never start by
@@ -589,7 +626,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
           }
           switch (cmd.command) {
             case 'transfer':
-              applyTransfer(payload)
+              if (i < lastYield && payload.queue?.length) passOn = payload
+              else applyTransfer(payload)
               break
             case 'play':
               if (!stateRef.current.isPlaying) a.toggle()
@@ -614,6 +652,51 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
               // same transfer we would have sent by hand, then go quiet.
               const to = payload.to
               const s = stateRef.current
+              const holder = remoteTargetRef.current
+              if (typeof to === 'string' && passOn?.queue?.length) {
+                const tracks = passOn.queue
+                const index = Math.max(0, Math.min(passOn.index ?? 0, tracks.length - 1))
+                const handoff = windowQueueAt(tracks, index)
+                void sendDeviceCommand(to, 'transfer', {
+                  queue: handoff.queue,
+                  index: handoff.index,
+                  position: Math.max(0, passOn.position ?? 0),
+                  playing: passOn.playing !== false,
+                })
+                const track = tracks[index]
+                sampleRef.current = {
+                  position: Math.max(0, passOn.position ?? 0),
+                  at: performance.now(),
+                  playing: passOn.playing !== false,
+                  duration: track.duration || 0,
+                  trackId: track.id,
+                }
+                passOn = null
+                optimisticRef.current = null
+                autoFollowRef.current = false
+                targetChosenAtRef.current = performance.now()
+                setRemoteTargetId(to)
+                localStorage.setItem(REMOTE_KEY, to)
+                if (s.isPlaying) a.toggle()
+                break
+              }
+              if (typeof to === 'string' && holder && !s.isPlaying) {
+                // This device is only a remote: its own track is a leftover
+                // from before it handed the music on. Answering with it is how
+                // switching devices brought back the previous song. Pass the
+                // request to the device that really holds the music (unless
+                // that is the one asking), and follow it there.
+                if (holder !== to) {
+                  void sendDeviceCommand(holder, 'yield', { to }).catch(() => undefined)
+                }
+                sampleRef.current = null
+                optimisticRef.current = null
+                autoFollowRef.current = false
+                targetChosenAtRef.current = performance.now()
+                setRemoteTargetId(to)
+                localStorage.setItem(REMOTE_KEY, to)
+                break
+              }
               if (typeof to === 'string' && s.current) {
                 const list = queueForHandoff(s.queue, s.current)
                 const handoff = windowQueueAt(list, handoffIndex(list, s.current))
@@ -1001,14 +1084,22 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
       // device is the interesting case: the position comes from the running
       // remote clock, and the queue from whatever is still loaded here — or,
       // after a reload, from the single track the peer reports.
-      const remoteTrack = remoteTrackFrom(peer)
+      // A song picked here a moment ago that the peer has not confirmed yet is
+      // the one playing as far as the listener knows; its report is stale.
+      const now = performance.now()
+      const chosen = from ? pendingChoice(optimisticRef.current, peer, now) : null
+      const remoteTrack = chosen?.track ?? remoteTrackFrom(peer)
       const anchor = from ? (remoteTrack ?? s.current) : s.current
       if (!anchor) return
-      const list = queueForHandoff(s.queue, anchor)
-      const index = handoffIndex(list, anchor)
+      // The queue sent with that song, when this session sent it, rather than
+      // whatever this device last played itself.
+      const sent = lastRemoteQueueRef.current
+      const sentQueue = from && sent && sent.tracks[sent.index]?.id === anchor.id ? sent : null
+      const list = sentQueue ? sentQueue.tracks : queueForHandoff(s.queue, anchor)
+      const index = sentQueue ? sentQueue.index : handoffIndex(list, anchor)
       const position = from
         ? Math.round(interpolatePosition(
-            sampleRef.current ?? {
+            chosen?.sample ?? sampleRef.current ?? {
               position: peer ? devicePosition(peer) : 0,
               at: performance.now(),
               playing: peer?.is_playing ?? false,
