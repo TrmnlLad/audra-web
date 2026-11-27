@@ -14,6 +14,7 @@ import { SectionView } from '@/components/views/SectionView'
 import { IconButton } from '@/components/ui/IconButton'
 import { cn } from '@/lib/cn'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
+import { replaceView } from '@/lib/appHistory'
 
 const FILTERS: ContentFilter[] = ['All', 'Music', 'Albums', 'Artists']
 
@@ -173,6 +174,16 @@ export function MainView({
       {view.kind === 'search' && (
         <SearchView
           query={view.query}
+          catalog={view.catalog ?? 'spotify'}
+          // Switching catalogs refines the same search, so it replaces the
+          // entry: back still leaves search in one step.
+          onCatalogChange={(catalog) =>
+            replaceView({
+              kind: 'search',
+              query: view.query,
+              catalog: catalog === 'soundcloud' ? 'soundcloud' : undefined,
+            })
+          }
           profileId={profileId}
           onOpenAlbum={openAlbum}
           onOpenArtist={openArtist}

@@ -147,7 +147,11 @@ function Shell({
       return
     }
     // Each keystroke refines the same page; back leaves search in one step.
-    if (onSearchPage) replaceView({ kind: 'search', query: q })
+    // The catalog the listener switched to stays switched while they type.
+    if (onSearchPage) {
+      const was = currentView()
+      replaceView({ kind: 'search', query: q, catalog: was.kind === 'search' ? was.catalog : undefined })
+    }
     else pushView({ kind: 'search', query: q })
   }, [])
 

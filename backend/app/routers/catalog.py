@@ -38,7 +38,7 @@ from ..schemas import (
 from ..services import http_client, ytdlp, lyrics as lyrics_service
 from ..services.ids import LEGACY_SOURCE, canonical_track_id, parse_entity_id
 from ..services.provider_base import MetadataProvider
-from ..services import playback_resolver, stream_stitch, youtube_fast
+from ..services import playback_resolver, soundcloud, stream_stitch, youtube_fast
 from ..services.provider_registry import resolve_provider
 from ..services.search_dedup import dedupe_artist_top_tracks, dedupe_search_results
 from ..services.spotify_auth import SpotifyAuthError
@@ -231,8 +231,15 @@ def _catalog_provider(
 def _catalog_provider_scoped(
     profile_id: int | None,
     source: str | None,
+    entity_id: str | None = None,
 ) -> MetadataProvider:
-    """Resolve provider without holding a DB connection during metadata HTTP."""
+    """Resolve provider without holding a DB connection during metadata HTTP.
+
+    A `soundcloud:` id always belongs to SoundCloud, whatever the profile's
+    Spotify preference: the id says which catalog it came from.
+    """
+    if soundcloud.is_soundcloud_id(entity_id):
+        return soundcloud.PROVIDER
     db = SessionLocal()
     try:
         return _catalog_provider(db, profile_id, source)
@@ -246,8 +253,11 @@ async def _provider_for_track(
     profile_id: int | None,
     source: str | None,
 ) -> MetadataProvider:
-    # Spotify is the only catalog, so the profile's preference (connected
-    # account or guest pool) is the whole decision.
+    # A SoundCloud track is looked up on SoundCloud; everything else on
+    # Spotify, where the profile's preference (connected account or guest
+    # pool) is the whole decision.
+    if soundcloud.is_soundcloud_id(track_id):
+        return soundcloud.PROVIDER
     return resolve_provider(db, profile_id=profile_id, source_override=source)
 
 
@@ -275,7 +285,24 @@ async def search(
     limit: int = 20,
     profile_id: int | None = None,
     source: str | None = None,
+    catalog: str | None = Query(default=None, pattern="^(spotify|soundcloud)$"),
 ) -> SearchResults:
+    """Search Spotify (the main catalog) or, when asked, SoundCloud.
+
+    SoundCloud is metadata only: its tracks play through the same YouTube
+    resolver as Spotify's, searched with the cleaned title and artist.
+    """
+    if catalog == "soundcloud":
+        try:
+            found = await soundcloud.search(q, limit=limit)
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502, detail="SoundCloud search failed — try again in a moment."
+            ) from exc
+        deduped = dedupe_search_results(found)
+        playback_resolver.remember_tracks(deduped.tracks)
+        playback_resolver.schedule_prefetch(deduped.tracks, batch=f"search:{profile_id}")
+        return deduped
     provider = _catalog_provider_scoped(profile_id, source)
     # Ask YouTube about the listener's words while Spotify is still answering.
     # Its top hits usually include the top track's upload, so that track's
@@ -405,7 +432,7 @@ async def album(
     source: str | None = None,
 ) -> Album:
     _reject_legacy_id(album_id, "album")
-    provider = _catalog_provider_scoped(profile_id, source)
+    provider = _catalog_provider_scoped(profile_id, source, album_id)
     try:
         found = await provider.get_album(album_id)
     except SpotifyAuthError as exc:
@@ -424,7 +451,7 @@ async def artist(
     source: str | None = None,
 ) -> Artist:
     _reject_legacy_id(artist_id, "artist")
-    provider = _catalog_provider_scoped(profile_id, source)
+    provider = _catalog_provider_scoped(profile_id, source, artist_id)
     try:
         found = await provider.get_artist(artist_id)
     except SpotifyAuthError as exc:
@@ -445,11 +472,16 @@ async def artist(
 _SAVE_MAX_TRACKS = 1000
 
 
+def _playlist_uri(playlist_id: str) -> str:
+    """The key a saved copy is found by: `spotify:playlist:x` or `soundcloud:playlist:x`."""
+    source, raw = parse_entity_id(playlist_id, default_source="spotify")
+    return f"{source}:playlist:{raw}"
+
+
 def _saved_copy_id(profile_id: int, playlist_id: str) -> int | None:
     db = SessionLocal()
     try:
-        _, raw = parse_entity_id(playlist_id, default_source="spotify")
-        saved = crud.find_playlist_by_spotify_uri(db, profile_id, f"spotify:playlist:{raw}")
+        saved = crud.find_playlist_by_spotify_uri(db, profile_id, _playlist_uri(playlist_id))
         return saved.id if saved is not None else None
     finally:
         db.close()
@@ -488,7 +520,7 @@ async def catalog_playlist(
     library playlists by integer id.
     """
     _reject_legacy_id(playlist_id, "playlist")
-    provider = _catalog_provider_scoped(profile_id, source)
+    provider = _catalog_provider_scoped(profile_id, source, playlist_id)
     page = await _fetch_catalog_playlist(provider, playlist_id, offset=offset, limit=limit)
     playback_resolver.remember_tracks(page.tracks)
     saved = (
@@ -506,11 +538,10 @@ def _save_copy(
     try:
         if db.get(models.Profile, profile_id) is None:
             raise HTTPException(status_code=404, detail="Profile not found")
-        _, raw = parse_entity_id(page.id, default_source="spotify")
         saved = crud.upsert_spotify_playlist(
             db,
             profile_id,
-            spotify_uri=f"spotify:playlist:{raw}",
+            spotify_uri=_playlist_uri(page.id),
             name=page.name,
             description=page.description,
             tracks=[TrackSnapshot.model_validate(t.model_dump()) for t in tracks],
@@ -533,7 +564,7 @@ async def save_catalog_playlist(
     playlist with the current tracklist instead of creating a duplicate.
     """
     _reject_legacy_id(playlist_id, "playlist")
-    provider = _catalog_provider_scoped(profile_id, source)
+    provider = _catalog_provider_scoped(profile_id, source, playlist_id)
     first = await _fetch_catalog_playlist(provider, playlist_id, offset=0, limit=200)
     tracks = list(first.tracks)
     total = first.total

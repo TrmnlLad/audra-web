@@ -1,4 +1,5 @@
 import { fetchAlbum } from '@/api/catalog'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import { useAsyncData } from '@/hooks/useAsyncData'
 import { CollectionHero } from './CollectionHero'
 import { TrackList } from '@/components/main/TrackList'
@@ -28,6 +29,7 @@ export function AlbumView({ id, profileId }: { id: string; profileId: number }) 
       <CollectionHero
         kind="album"
         typeLabel="Album"
+        fromSoundCloud={isSoundCloudId(id)}
         title={data.title}
         image={data.cover_large ?? data.cover}
         meta={meta}

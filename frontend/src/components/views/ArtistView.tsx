@@ -1,4 +1,5 @@
 import { fetchArtist } from '@/api/catalog'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import { useAsyncData } from '@/hooks/useAsyncData'
 import { useLibrary } from '@/contexts/LibraryContext'
 import { CollectionHero } from './CollectionHero'
@@ -32,6 +33,7 @@ export function ArtistView({ id, profileId, onOpenAlbum }: ArtistViewProps) {
       <CollectionHero
         kind="artist"
         typeLabel="Artist"
+        fromSoundCloud={isSoundCloudId(id)}
         title={data.name}
         image={data.picture_large ?? data.picture}
         meta={meta}

@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { isSoundCloudId } from '@/lib/catalogSource'
 import {
   ChevronDown,
   ChevronUp,
@@ -142,6 +144,7 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
             onClick={() => current.artist_id && onOpenArtist?.(current.artist_id)}
             className="mt-1 text-body text-subdued active:text-content"
           >
+            {isSoundCloudId(current.id) ? <SoundCloudBadge className="mr-1.5" /> : null}
             <ExplicitBadge explicit={current.explicit} className="mr-1" />
             {current.artist}
           </button>

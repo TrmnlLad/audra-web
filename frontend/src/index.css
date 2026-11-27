@@ -1951,6 +1951,41 @@
     @apply inline-flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[3px] bg-white/25 text-[9px] font-bold leading-none text-black/80 align-middle;
   }
 
+  /* SoundCloud's own orange, so its uploads never pass for Spotify releases. */
+  .sc-badge {
+    @apply inline-flex h-[16px] shrink-0 items-center gap-[3px] rounded-[4px] px-[5px] text-[9px] font-bold uppercase leading-none tracking-[0.04em] align-middle;
+    color: #ff7a33;
+    background: rgba(255, 85, 0, 0.16);
+    border: 1px solid rgba(255, 85, 0, 0.32);
+  }
+  .sc-badge__icon {
+    @apply h-[10px] w-[10px] shrink-0;
+  }
+  .sc-badge--icon {
+    @apply w-[18px] justify-center px-0;
+  }
+  .sc-badge--icon .sc-badge__icon {
+    @apply h-[11px] w-[11px];
+  }
+  .sc-badge--overlay {
+    @apply h-[20px] px-[7px] text-[10px];
+    color: #fff;
+    background: #ff5500;
+    border-color: #ff5500;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .chip-soundcloud-active {
+    color: #fff;
+    background: #ff5500;
+    border-color: #ff5500;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .chip-soundcloud-active:hover {
+      background: #ff6a1f;
+      border-color: #ff6a1f;
+    }
+  }
+
 
   /* ── Lyrics ────────────────────────────────────────────────────────────
      The active line is bright and slightly larger; sung lines dim, upcoming

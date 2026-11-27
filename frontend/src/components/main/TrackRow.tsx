@@ -12,6 +12,8 @@ import { formatTime } from '@/lib/time'
 import { formatPlaycount, formatPlaycountCompact } from '@/lib/formatCount'
 import { cn } from '@/lib/cn'
 import { ExplicitBadge } from '@/components/ui/ExplicitBadge'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { isSoundCloudId } from '@/lib/catalogSource'
 
 interface TrackRowProps {
   track: Track
@@ -110,6 +112,7 @@ export function TrackRow({
             {track.title}
           </p>
           <p className="line-clamp-1 text-label text-subdued">
+            {isSoundCloudId(track.id) ? <SoundCloudBadge variant="icon" className="mr-1.5" /> : null}
             <ExplicitBadge explicit={track.explicit} className="mr-1" />
             {track.artist}
             {/* Compact plays inline on mobile; desktop uses the dedicated column */}

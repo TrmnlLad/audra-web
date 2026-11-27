@@ -1,3 +1,4 @@
+import type { SearchCatalog } from '@/lib/catalogSource'
 /** Shared domain types for Audra. Field names mirror the backend API 1:1. */
 
 export type MediaKind = 'playlist' | 'album' | 'artist' | 'song'
@@ -218,7 +219,8 @@ export interface SavedAlbumSummary {
 /** A view the main panel can render. */
 export type View =
   | { kind: 'home' }
-  | { kind: 'search'; query: string }
+  /** `catalog` is SoundCloud only when the listener switched to it; Spotify otherwise. */
+  | { kind: 'search'; query: string; catalog?: SearchCatalog }
   | { kind: 'liked' }
   | { kind: 'album'; id: string }
   | { kind: 'artist'; id: string }

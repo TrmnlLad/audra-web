@@ -8,6 +8,9 @@ import { Loading, ErrorState, EmptyState } from '@/components/ui/Status'
 import { albumCover, artistImage } from '@/lib/trackCover'
 import type { SearchSection } from '@/types'
 import { sectionOrder } from '@/lib/searchOrder'
+import type { SearchCatalog } from '@/lib/catalogSource'
+import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
+import { cn } from '@/lib/cn'
 
 /**
  * How long the query must sit still before it is sent upstream.
@@ -24,6 +27,9 @@ const PLAYLIST_PREVIEW = 12
 
 interface SearchViewProps {
   query: string
+  /** Spotify unless the listener switched this search to SoundCloud. */
+  catalog: SearchCatalog
+  onCatalogChange: (catalog: SearchCatalog) => void
   profileId: number
   onOpenAlbum: (id: string) => void
   onOpenArtist: (id: string) => void
@@ -35,6 +41,49 @@ const SECTION_LABEL: Record<SearchSection, string> = {
   albums: 'albums',
   artists: 'artists',
   playlists: 'playlists',
+}
+
+const CATALOG_NAME: Record<SearchCatalog, string> = {
+  spotify: 'Spotify',
+  soundcloud: 'SoundCloud',
+}
+
+/**
+ * Where this search looks: Spotify (always first, always the default) or
+ * SoundCloud. Shown once there is a query, at the top of the results, so the
+ * switch sits right where a listener notices Spotify did not have it.
+ */
+function CatalogToggle({
+  catalog,
+  onChange,
+}: {
+  catalog: SearchCatalog
+  onChange: (catalog: SearchCatalog) => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-2 pt-3" role="radiogroup" aria-label="Search in">
+      {(['spotify', 'soundcloud'] as const).map((c) => {
+        const active = catalog === c
+        return (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => {
+              if (!active) onChange(c)
+            }}
+            className={cn(
+              'chip',
+              active && (c === 'soundcloud' ? 'chip-soundcloud-active' : 'chip-active'),
+            )}
+          >
+            {c === 'soundcloud' && !active ? 'Switch to SoundCloud' : CATALOG_NAME[c]}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 /** One line under a section heading when upstream failed to return it. */
@@ -55,6 +104,8 @@ function DegradedNotice({ section, onRetry }: { section: SearchSection; onRetry:
 
 export function SearchView({
   query,
+  catalog,
+  onCatalogChange,
   profileId,
   onOpenAlbum,
   onOpenArtist,
@@ -78,8 +129,8 @@ export function SearchView({
   }, [trimmed, debounced])
 
   const results = useAsyncData(
-    () => (debounced ? search(debounced, profileId) : Promise.resolve(null)),
-    [debounced, profileId, attempt],
+    () => (debounced ? search(debounced, profileId, catalog) : Promise.resolve(null)),
+    [debounced, profileId, catalog, attempt],
     // Results stay on screen between keystrokes instead of flashing to a
     // spinner; the inline "Searching…" line below says a refetch is running.
     { keepPreviousData: true },
@@ -107,16 +158,29 @@ export function SearchView({
   }
 
   const searching = trimmed !== debounced || results.fetching
+  const onSoundCloud = catalog === 'soundcloud'
+  const catalogName = CATALOG_NAME[catalog]
+  const toggle = <CatalogToggle catalog={catalog} onChange={onCatalogChange} />
 
   if (results.error && !results.fetching) {
     return (
-      <ErrorState
-        message={results.error}
-        action={{ label: 'Retry', onClick: retry }}
-      />
+      <div>
+        {toggle}
+        <ErrorState
+          message={results.error}
+          action={{ label: 'Retry', onClick: retry }}
+        />
+      </div>
     )
   }
-  if (!results.data) return <Loading label={`Searching “${trimmed}”…`} />
+  if (!results.data) {
+    return (
+      <div>
+        {toggle}
+        <Loading label={`Searching ${catalogName} for “${trimmed}”…`} />
+      </div>
+    )
+  }
 
   const { tracks, albums, artists } = results.data
   const playlists = results.data.playlists ?? []
@@ -128,18 +192,37 @@ export function SearchView({
   if (allEmpty && degraded.length > 0) {
     // Upstream failed to answer; saying "no results" here would be a lie.
     return (
-      <ErrorState
-        title="Search is having trouble"
-        message={`Spotify didn’t return results for “${debounced}”. This is usually brief.`}
-        action={{ label: 'Retry', onClick: retry }}
-      />
+      <div>
+        {toggle}
+        <ErrorState
+          title="Search is having trouble"
+          message={`${catalogName} didn’t return results for “${debounced}”. This is usually brief.`}
+          action={{ label: 'Retry', onClick: retry }}
+        />
+      </div>
     )
   }
-  if (allEmpty && !searching)
-    return <EmptyState title={`No results for “${trimmed}”`} hint="Try a different search." />
+  if (allEmpty && !searching) {
+    return (
+      <div>
+        {toggle}
+        <EmptyState
+          title={`No ${onSoundCloud ? 'SoundCloud ' : ''}results for “${trimmed}”`}
+          hint={onSoundCloud ? 'Try a different search, or switch back to Spotify.' : 'Try a different search.'}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="px-3 pb-8 sm:px-4">
+      {toggle}
+      {onSoundCloud ? (
+        <p className="flex items-center gap-2 px-2 pt-3 text-caption text-subdued">
+          <SoundCloudBadge />
+          <span>Uploads from SoundCloud. They play from the matching YouTube upload.</span>
+        </p>
+      ) : null}
       {searching ? (
         <div
           className="flex items-center gap-2 px-2 pt-3 text-caption text-subdued"
@@ -181,7 +264,8 @@ export function SearchView({
                     <MediaCard
                       key={a.id}
                       title={a.name}
-                      subtitle="Artist"
+                      subtitle={onSoundCloud ? 'SoundCloud artist' : 'Artist'}
+                      fromSoundCloud={onSoundCloud}
                       image={artistImage(a)}
                       kind="artist"
                       onOpen={() => onOpenArtist(a.id)}
@@ -205,6 +289,7 @@ export function SearchView({
                       key={a.id}
                       title={a.title}
                       subtitle={a.artist}
+                      fromSoundCloud={onSoundCloud}
                       image={albumCover(a)}
                       kind="album"
                       onOpen={() => onOpenAlbum(a.id)}
@@ -228,6 +313,7 @@ export function SearchView({
                       key={p.id}
                       title={p.name}
                       subtitle={p.official ? 'By Spotify' : `By ${p.owner || 'a curator'}`}
+                      fromSoundCloud={onSoundCloud}
                       image={p.cover_large ?? p.cover}
                       kind="playlist"
                       onOpen={() => onOpenPlaylist(p.id)}
