@@ -43,6 +43,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..schemas import Track
+from . import http_client
 
 _log = logging.getLogger(__name__)
 
@@ -808,10 +809,18 @@ def _duration_acceptable(resolved_duration: int, track: Track) -> bool:
     return abs(resolved_duration - track.duration) <= _DURATION_REJECT_SEC
 
 
+def _family_args() -> tuple[str, ...]:
+    """The subprocess spelling of the YouTube IP family."""
+    return {"4": ("--force-ipv4",), "6": ("--force-ipv6",)}.get(
+        http_client.YOUTUBE_IP_FAMILY, ()
+    )
+
+
 async def _run(args: list[str], timeout: float) -> tuple[int, bytes, bytes]:
     await _throttle_launch()
     proc = await asyncio.create_subprocess_exec(
         YTDLP_BIN,
+        *_family_args(),
         *args,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -855,6 +864,10 @@ def _ydl(kind: str):
         import yt_dlp
 
         common = {"quiet": True, "no_warnings": True, "noplaylist": True}
+        # The YouTube IP family (see `http_client.YOUTUBE_IP_FAMILY`).
+        source = http_client.youtube_source_address()
+        if source:
+            common["source_address"] = source
         if kind == "extract":
             opts = {
                 **common,
