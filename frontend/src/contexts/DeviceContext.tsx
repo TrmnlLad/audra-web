@@ -648,6 +648,12 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
             case 'volume':
               if (typeof payload.value === 'number') a.setVolume(payload.value)
               break
+            case 'enqueue': {
+              // A song queued from the device controlling this one.
+              const track = payload.queue?.[0]
+              if (track) a.addToQueue(track, payload.mode === 'next' ? 'next' : 'end')
+              break
+            }
             case 'yield': {
               // Another device is asking for the music back. Answer with the
               // same transfer we would have sent by hand, then go quiet.
@@ -1092,6 +1098,13 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
     [control],
   )
 
+  // The queue lives on the device that is playing, so a song queued here is
+  // sent there. Nothing is predicted: the song that is on does not change.
+  const remoteEnqueue = useCallback(
+    (track: Track, mode: 'next' | 'end') => control('enqueue', { queue: [track], mode }, undefined),
+    [control],
+  )
+
   /**
    * Hand this device's playback to another one.
    *
@@ -1372,6 +1385,7 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
       next: remoteNext,
       prev: remotePrev,
       setVolume: remoteSetVolume,
+      enqueue: remoteEnqueue,
     })
     return () => registerRemoteSink(null)
   }, [
@@ -1383,6 +1397,7 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
     remoteNext,
     remotePrev,
     remoteSetVolume,
+    remoteEnqueue,
   ])
 
   const renameDevice = useCallback((name: string) => {

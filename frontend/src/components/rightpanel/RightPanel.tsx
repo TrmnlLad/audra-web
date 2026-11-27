@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Aperture, BadgeCheck, Image as ImageIcon, X } from 'lucide-react'
 import { fetchArtist } from '@/api/catalog'
 import { useAsyncData } from '@/hooks/useAsyncData'
@@ -14,9 +14,15 @@ import {
 import { useAudioPulse } from '@/lib/audio/pulse'
 import { trackCover } from '@/lib/trackCover'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
+import { QueueList } from '@/components/queue/QueueList'
+
+export type PanelTab = 'about' | 'lyrics' | 'queue'
 
 interface RightPanelProps {
   profileId: number
+  /** The open tab; the layout owns it so the player's Queue button can pick it. */
+  tab: PanelTab
+  onTabChange: (tab: PanelTab) => void
   onClose: () => void
   onOpenArtist: (id: string) => void
   onOpenAlbum: (id: string) => void
@@ -24,6 +30,8 @@ interface RightPanelProps {
 
 export function RightPanel({
   profileId,
+  tab,
+  onTabChange,
   onClose,
   onOpenArtist,
   onOpenAlbum,
@@ -36,7 +44,6 @@ export function RightPanel({
   const artRef = useRef<HTMLDivElement>(null)
   const ambient = enabled && panelAmbient
   useAudioPulse(artRef, ambient)
-  const [tab, setTab] = useState<'about' | 'lyrics'>('about')
 
   const artistId = current?.artist_id ?? null
   const artist = useAsyncData(
@@ -59,11 +66,12 @@ export function RightPanel({
 
       {current ? (
         <div className="flex shrink-0 gap-1 border-b border-line/60 px-3 py-2">
-          {(['about', 'lyrics'] as const).map((t) => (
+          {(['about', 'lyrics', 'queue'] as const).map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setTab(t)}
+              onClick={() => onTabChange(t)}
+              aria-pressed={tab === t}
               className={cn(
                 'rounded-pill px-3 py-1 text-label font-semibold capitalize transition-colors',
                 tab === t
@@ -81,6 +89,8 @@ export function RightPanel({
         <div className="flex flex-1 items-center justify-center px-6 text-center">
           <p className="text-label text-muted">Play a track to see what's on.</p>
         </div>
+      ) : tab === 'queue' ? (
+        <QueueList className="min-h-0 flex-1 overflow-y-auto px-2 pb-4" />
       ) : tab === 'lyrics' ? (
         <LyricsView
           track={current}

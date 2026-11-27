@@ -31,6 +31,15 @@ import { setPwaPlaybackBusy } from '@/pwa'
 import { trustedDuration } from '@/lib/trustedDuration'
 import { announceTrackEnded } from '@/lib/playbackEvents'
 import { isRepeatPlay } from '@/lib/playIntent'
+import {
+  clearQueued,
+  enqueue,
+  removeAt,
+  removeEntry,
+  startList,
+  type EnqueueMode,
+  type QueueState,
+} from '@/lib/playQueue'
 import { VersionPicker } from '@/components/player/VersionPicker'
 
 async function enrichTrackArt(track: Track, profileId: number): Promise<Track> {
@@ -65,6 +74,8 @@ export interface RemoteSink {
   next: () => void
   prev: () => void
   setVolume: (value: number) => void
+  /** Queue a song on the device being controlled. */
+  enqueue: (track: Track, mode: EnqueueMode) => void
 }
 
 /** The unredirected transport, for executing commands that arrive from a peer. */
@@ -75,7 +86,19 @@ export interface LocalTransport {
   next: () => void
   prev: () => void
   setVolume: (value: number) => void
+  addToQueue: (track: Track, mode: EnqueueMode) => QueueResult
 }
+
+/**
+ * What queueing a song did, so the confirmation can say so:
+ * - `queued`: it is in this device's queue; `entry` undoes it.
+ * - `playing`: nothing was playing, so it started straight away.
+ * - `remote`: it was sent to the device this session is controlling.
+ */
+export type QueueResult =
+  | { kind: 'queued'; entry: Track; mode: EnqueueMode }
+  | { kind: 'playing' }
+  | { kind: 'remote'; mode: EnqueueMode }
 
 interface PlayerApi extends PlayerState {
   profileId: number
@@ -113,6 +136,18 @@ interface PlayerApi extends PlayerState {
    * to fix it without hunting through settings.
    */
   openVersionPicker: (track?: Track | null) => void
+  /** Position of the current song in `queue`. */
+  queueIndex: number
+  /** Last hand-queued position (see `lib/playQueue`); at or below `queueIndex` when none. */
+  queuedEnd: number
+  /** "Add to queue" (`end`) or "Play next" (`next`), on whichever device is playing. */
+  addToQueue: (track: Track, mode: EnqueueMode) => QueueResult
+  /** Take back a song this session just queued here. */
+  undoEnqueue: (entry: Track) => void
+  removeFromQueue: (at: number) => void
+  clearQueue: () => void
+  /** Skip straight to a song further down the queue. */
+  jumpTo: (at: number) => void
 }
 
 const PlayerContext = createContext<PlayerApi | null>(null)
@@ -230,6 +265,10 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
   profileIdRef.current = profileId
 
   const [queue, setQueue] = useState<Track[]>([])
+  const [queueIndex, setQueueIndex] = useState(0)
+  /** See `lib/playQueue`: the end of the hand-queued stretch after `indexRef`. */
+  const queuedEndRef = useRef(0)
+  const [queuedEnd, setQueuedEnd] = useState(0)
   const [current, setCurrent] = useState<Track | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -329,6 +368,7 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       const isStale = () => playGenerationRef.current !== generation
 
       indexRef.current = idx
+      setQueueIndex(idx)
       playRetryGenRef.current = null
       startPendingRef.current = 0
       clearStartWatchdog()
@@ -545,17 +585,91 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
 
   loadIndexRef.current = loadIndex
 
+  const queueSnapshot = useCallback(
+    (): QueueState => ({
+      tracks: queueRef.current,
+      index: indexRef.current,
+      queuedEnd: queuedEndRef.current,
+    }),
+    [],
+  )
+
+  /** Commit a new queue (refs first, for code that reads them right away). */
+  const applyQueue = useCallback((next: QueueState) => {
+    queueRef.current = next.tracks
+    queuedEndRef.current = next.queuedEnd
+    setQueue(next.tracks)
+    setQueuedEnd(next.queuedEnd)
+  }, [])
+
   const playTracksLocal = useCallback(
-    (tracks: Track[], startIndex = 0, startAt = 0) => {
+    (tracks: Track[], startIndex = 0, startAt = 0, keepQueued = false) => {
       if (tracks.length === 0) return
-      queueRef.current = tracks
-      setQueue(tracks)
-      const idx = Math.max(0, Math.min(startIndex, tracks.length - 1))
+      // A list the listener picked keeps their hand-queued songs right after
+      // the tapped one; a handoff from another device brings its own queue.
+      const next = startList(queueSnapshot(), tracks, startIndex, keepQueued)
+      applyQueue(next)
       // No warming here: `loadIndex` starts this track, and the next one is
       // warmed only once this one has actually been listened to (see the
       // effect below). Warming it on every tap meant a listener skipping
       // through ten songs also queued ten guesses on the server.
-      loadIndex(idx, startAt)
+      loadIndex(next.index, startAt)
+    },
+    [loadIndex, queueSnapshot, applyQueue],
+  )
+
+  const addToQueueLocal = useCallback(
+    (track: Track, mode: EnqueueMode): QueueResult => {
+      if (!currentRef.current) {
+        playTracksLocal([track], 0)
+        return { kind: 'playing' }
+      }
+      const result = enqueue(queueSnapshot(), track, mode)
+      applyQueue(result.state)
+      // The queue had run out and stopped: queueing a song is asking to hear
+      // it, so start it rather than leave it waiting behind a silent player.
+      const audio = audioRef.current
+      const idle =
+        !isPlayingRef.current && !loadingRef.current && !!audio && !audio.currentSrc
+      if (idle) {
+        loadIndex(result.at)
+        return { kind: 'playing' }
+      }
+      return { kind: 'queued', entry: result.entry, mode }
+    },
+    [playTracksLocal, queueSnapshot, applyQueue, loadIndex],
+  )
+
+  const addToQueue = useCallback(
+    (track: Track, mode: EnqueueMode): QueueResult => {
+      const sink = remoteSinkRef.current
+      if (sink) {
+        sink.enqueue(track, mode)
+        return { kind: 'remote', mode }
+      }
+      return addToQueueLocal(track, mode)
+    },
+    [addToQueueLocal],
+  )
+
+  const undoEnqueue = useCallback(
+    (entry: Track) => applyQueue(removeEntry(queueSnapshot(), entry)),
+    [applyQueue, queueSnapshot],
+  )
+
+  const removeFromQueue = useCallback(
+    (at: number) => applyQueue(removeAt(queueSnapshot(), at)),
+    [applyQueue, queueSnapshot],
+  )
+
+  const clearQueue = useCallback(
+    () => applyQueue(clearQueued(queueSnapshot())),
+    [applyQueue, queueSnapshot],
+  )
+
+  const jumpTo = useCallback(
+    (at: number) => {
+      if (at > indexRef.current && at < queueRef.current.length) loadIndex(at)
     },
     [loadIndex],
   )
@@ -574,7 +688,7 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
         sink.play(tracks, idx)
         return
       }
-      playTracksLocal(tracks, idx, startAt)
+      playTracksLocal(tracks, idx, startAt, true)
     },
     [playTracksLocal],
   )
@@ -1133,8 +1247,17 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       next: nextLocal,
       prev: prevLocal,
       setVolume: setVolumeLocal,
+      addToQueue: addToQueueLocal,
     }),
-    [playTracksLocal, toggleLocal, seekLocal, nextLocal, prevLocal, setVolumeLocal],
+    [
+      playTracksLocal,
+      toggleLocal,
+      seekLocal,
+      nextLocal,
+      prevLocal,
+      setVolumeLocal,
+      addToQueueLocal,
+    ],
   )
 
   const openVersionPicker = useCallback((track?: Track | null) => {
@@ -1209,6 +1332,13 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       seek,
       setVolume,
       openVersionPicker,
+      queueIndex,
+      queuedEnd,
+      addToQueue,
+      undoEnqueue,
+      removeFromQueue,
+      clearQueue,
+      jumpTo,
     }),
     [
       profileId,
@@ -1231,6 +1361,13 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       seek,
       setVolume,
       openVersionPicker,
+      queueIndex,
+      queuedEnd,
+      addToQueue,
+      undoEnqueue,
+      removeFromQueue,
+      clearQueue,
+      jumpTo,
     ],
   )
 

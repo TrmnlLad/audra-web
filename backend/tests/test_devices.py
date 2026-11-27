@@ -652,3 +652,15 @@ def test_youtube_traffic_is_pinned_to_one_ip_family(monkeypatch):
     monkeypatch.setattr(http_client, "YOUTUBE_IP_FAMILY", "auto")
     assert http_client.youtube_source_address() is None
     assert ytdlp._family_args() == ()
+
+
+def test_enqueue_is_a_device_command():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.schemas import DeviceCommandIn
+
+    cmd = DeviceCommandIn(command="enqueue", payload={"queue": [{"id": "spotify:a"}], "mode": "next"})
+    assert cmd.command == "enqueue"
+    with pytest.raises(ValidationError):
+        DeviceCommandIn(command="shuffle-everything")
