@@ -30,6 +30,7 @@ import { setUpdateBlocker } from '@/lib/appUpdate'
 import { setPwaPlaybackBusy } from '@/pwa'
 import { trustedDuration } from '@/lib/trustedDuration'
 import { announceTrackEnded } from '@/lib/playbackEvents'
+import { isRepeatPlay } from '@/lib/playIntent'
 import { VersionPicker } from '@/components/player/VersionPicker'
 
 async function enrichTrackArt(track: Track, profileId: number): Promise<Track> {
@@ -190,6 +191,8 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
    * up with the one that was missed playing two songs at once.
    */
   const remoteSinkRef = useRef<RemoteSink | null>(null)
+  /** The last song a listener asked for here, to fold a double-click into one. */
+  const lastPlayRequestRef = useRef<{ id: string; at: number } | null>(null)
   const shouldResumeAfterSeekRef = useRef(false)
   const playGenerationRef = useRef(0)
   const activeAudioGenerationRef = useRef(0)
@@ -559,12 +562,19 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
 
   const playTracks = useCallback(
     (tracks: Track[], startIndex = 0, startAt = 0) => {
+      if (tracks.length === 0) return
+      const idx = Math.max(0, Math.min(startIndex, tracks.length - 1))
+      // A double-click or double tap is one request (see `isRepeatPlay`).
+      const id = tracks[idx].id
+      const now = performance.now()
+      if (startAt === 0 && isRepeatPlay(lastPlayRequestRef.current, id, now)) return
+      lastPlayRequestRef.current = { id, at: now }
       const sink = remoteSinkRef.current
       if (sink) {
-        sink.play(tracks, Math.max(0, Math.min(startIndex, tracks.length - 1)))
+        sink.play(tracks, idx)
         return
       }
-      playTracksLocal(tracks, startIndex, startAt)
+      playTracksLocal(tracks, idx, startAt)
     },
     [playTracksLocal],
   )

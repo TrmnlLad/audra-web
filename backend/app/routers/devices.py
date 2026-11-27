@@ -330,6 +330,22 @@ def _queue_command(device_id: str, command: str, body: dict) -> int:
         db.close()
 
 
+def _describe_command(body: dict) -> str:
+    """The parts of a command worth a log line: the song, the target, the spot."""
+    parts: list[str] = []
+    tracks = body.get("queue")
+    if isinstance(tracks, list) and tracks:
+        idx = body.get("index")
+        idx = idx if isinstance(idx, int) and 0 <= idx < len(tracks) else 0
+        track = tracks[idx]
+        if isinstance(track, dict):
+            parts.append(f"track={track.get('id')}")
+    for key in ("to", "position", "playing", "value"):
+        if key in body:
+            parts.append(f"{key}={body[key]}")
+    return " ".join(parts)
+
+
 @router.post("/{device_id}/command", response_model=DeviceCommandAck)
 async def send_command(device_id: str, payload: DeviceCommandIn) -> DeviceCommandAck:
     """Queue a command for another device and wake its parked poll.
@@ -338,8 +354,16 @@ async def send_command(device_id: str, payload: DeviceCommandIn) -> DeviceComman
     treats that id as the ack it is waiting for, so a heartbeat that predates
     execution cannot flicker the UI back to the old state.
     """
-    command_id = await run_in_threadpool(
-        _queue_command, device_id, payload.command, payload.payload or {}
+    body = payload.payload or {}
+    command_id = await run_in_threadpool(_queue_command, device_id, payload.command, body)
+    # One line per command, so a session where several devices drive each
+    # other can be replayed from the log: who was told to play what, in order.
+    logger.info(
+        "device command #%s %s -> %s %s",
+        command_id,
+        payload.command,
+        device_id[:8],
+        _describe_command(body),
     )
     _waiter(device_id).set()
     return DeviceCommandAck(id=command_id)

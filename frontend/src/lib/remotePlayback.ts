@@ -386,3 +386,83 @@ export function commandExpired(
 ): boolean {
   return typeof expiresAtMs === 'number' && nowMs > expiresAtMs + skewMs
 }
+
+/** What a controller is showing ahead of the target's confirmation. */
+export interface PendingChange {
+  sample: RemoteSample
+  /** Set when the command also changes *what* is playing. */
+  track?: Track | null
+  ackId: number | null
+  deadline: number
+}
+
+/**
+ * The song a controller has just asked its target to play, while the target
+ * has not confirmed it yet.
+ *
+ * In that window the target's own report still names the song it was playing
+ * before. Anything that hands playback on (picking another device in the
+ * picker) has to start from the song the listener chose, or it hands over the
+ * old one: pick a song, switch devices a second later, and the previous song
+ * comes back.
+ */
+export function pendingChoice(
+  pending: PendingChange | null,
+  peer: RemoteDevice | null,
+  nowMs: number,
+): { track: Track; sample: RemoteSample } | null {
+  if (!pending?.track || nowMs >= pending.deadline) return null
+  if (pending.ackId !== null && isAcked(peer, pending.ackId)) return null
+  return { track: pending.track, sample: pending.sample }
+}
+
+/**
+ * Commands in one delivery that a later one in the same delivery makes moot.
+ *
+ * A phone that was busy (or had the app in the background) can pick up several
+ * commands at once. Running each `transfer` in turn loads every song in the
+ * batch one after another, and on iOS a burst of loads is what leaves the
+ * element stuck with nothing playing. Only the newest transfer matters; skips
+ * and seeks queued before it applied to a song that is about to be replaced.
+ */
+export function supersededCommands(
+  commands: ReadonlyArray<{ id: number; command: string }>,
+): Set<number> {
+  const moot = new Set<number>()
+  // Walk back from the newest. A yield is a barrier: it hands on whatever is
+  // playing at that point, so nothing before it is replaced by what follows.
+  let transferAhead = false
+  for (let i = commands.length - 1; i >= 0; i--) {
+    const c = commands[i]
+    if (c.command === 'yield') {
+      transferAhead = false
+      continue
+    }
+    if (transferAhead && SUPERSEDABLE.has(c.command)) moot.add(c.id)
+    if (c.command === 'transfer') transferAhead = true
+  }
+  return moot
+}
+
+const SUPERSEDABLE = new Set(['transfer', 'next', 'prev', 'seek', 'play'])
+
+/** How long a repeat of the same start counts as the same start. */
+export const ECHO_TRANSFER_MS = 4_000
+
+/**
+ * A transfer asking for the song this device started from the top moments
+ * ago: a double-click on the controller, or two controllers asking for the
+ * same thing. Reloading would restart the stream it is still opening, which is
+ * what made a chosen song stall instead of playing.
+ */
+export function isEchoTransfer(
+  last: { trackId: string; at: number } | null,
+  trackId: string | null | undefined,
+  position: number,
+  nowMs: number,
+  windowMs = ECHO_TRANSFER_MS,
+): boolean {
+  if (!last || !trackId || last.trackId !== trackId) return false
+  if (position > 2) return false
+  return nowMs - last.at < windowMs
+}

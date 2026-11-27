@@ -623,3 +623,18 @@ class MonotonicCommandIdTest(unittest.TestCase):
             "SELECT sql FROM sqlite_master WHERE name='device_commands'")).scalar()
         self.assertIn("AUTOINCREMENT", ddl.upper())
         db.close()
+
+
+def test_command_log_line_names_the_song_and_target():
+    from app.routers.devices import _describe_command
+
+    body = {
+        "queue": [{"id": "spotify:a"}, {"id": "spotify:b"}],
+        "index": 1,
+        "position": 0,
+        "playing": True,
+    }
+    assert _describe_command(body) == "track=spotify:b position=0 playing=True"
+    assert _describe_command({"to": "abc"}) == "to=abc"
+    assert _describe_command({"queue": [{"id": "x"}], "index": 9}) == "track=x"
+    assert _describe_command({}) == ""
