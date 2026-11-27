@@ -638,3 +638,17 @@ def test_command_log_line_names_the_song_and_target():
     assert _describe_command({"to": "abc"}) == "to=abc"
     assert _describe_command({"queue": [{"id": "x"}], "index": 9}) == "track=x"
     assert _describe_command({}) == ""
+
+
+def test_youtube_traffic_is_pinned_to_one_ip_family(monkeypatch):
+    from app.services import http_client, ytdlp
+
+    monkeypatch.setattr(http_client, "YOUTUBE_IP_FAMILY", "4")
+    assert http_client.youtube_source_address() == "0.0.0.0"
+    assert ytdlp._family_args() == ("--force-ipv4",)
+    monkeypatch.setattr(http_client, "YOUTUBE_IP_FAMILY", "6")
+    assert http_client.youtube_source_address() == "::"
+    assert ytdlp._family_args() == ("--force-ipv6",)
+    monkeypatch.setattr(http_client, "YOUTUBE_IP_FAMILY", "auto")
+    assert http_client.youtube_source_address() is None
+    assert ytdlp._family_args() == ()

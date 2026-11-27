@@ -277,9 +277,13 @@ async def lifespan(_app: FastAPI):
     _migrate_retire_deezer()
     _warm_stream_memory_cache()
     # One shared async client for the streaming proxy and CDN reads.
+    # Pinned to the YouTube IP family: it streams googlevideo URLs, which only
+    # serve the address family they were extracted on.
     client = httpx.AsyncClient(
         timeout=httpx.Timeout(15.0, connect=10.0, read=60.0),
-        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+        transport=http_client.transport(
+            httpx.Limits(max_connections=100, max_keepalive_connections=20)
+        ),
         follow_redirects=True,
         headers={"Accept": "application/json"},
     )

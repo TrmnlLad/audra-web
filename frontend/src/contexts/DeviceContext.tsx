@@ -43,6 +43,7 @@ import {
   pendingChoice,
   supersededCommands,
   isEchoTransfer,
+  shouldRelayYield,
   type PendingChange,
   type RemoteSample,
 } from '@/lib/remotePlayback'
@@ -680,15 +681,21 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
                 if (s.isPlaying) a.toggle()
                 break
               }
-              if (typeof to === 'string' && holder && !s.isPlaying) {
-                // This device is only a remote: its own track is a leftover
-                // from before it handed the music on. Answering with it is how
-                // switching devices brought back the previous song. Pass the
-                // request to the device that really holds the music (unless
-                // that is the one asking), and follow it there.
-                if (holder !== to) {
-                  void sendDeviceCommand(holder, 'yield', { to }).catch(() => undefined)
-                }
+              const holderDevice = holder
+                ? devicesRef.current.find((d) => d.id === holder) ?? null
+                : null
+              if (typeof to === 'string' && shouldRelayYield(holderDevice, to, s.isPlaying)) {
+                // This device is only a remote, and a third device is playing:
+                // its own track is a leftover from before it handed the music
+                // on. Pass the request to the device that really has the music
+                // and follow it there.
+                //
+                // Only then. When the one asking is the device this one thinks
+                // holds the music, the two disagree about where it is, and
+                // relaying back would leave each waiting on the other — the
+                // deadlock that broke phone↔Mac handoff. Answering with what is
+                // here (below) resolves it.
+                void sendDeviceCommand(holder!, 'yield', { to }).catch(() => undefined)
                 sampleRef.current = null
                 optimisticRef.current = null
                 autoFollowRef.current = false
@@ -724,6 +731,25 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
                 targetChosenAtRef.current = performance.now()
                 setRemoteTargetId(to)
                 localStorage.setItem(REMOTE_KEY, to)
+              } else if (typeof to === 'string') {
+                // Nothing loaded here either: hand back the song the device
+                // this one was watching last reported, so the request is
+                // answered and the asker plays rather than waiting forever.
+                const reported = remoteTrackFrom(holderDevice)
+                if (reported && holderDevice) {
+                  void sendDeviceCommand(to, 'transfer', {
+                    queue: [reported],
+                    index: 0,
+                    position: Math.round(devicePosition(holderDevice)),
+                    playing: true,
+                  })
+                  sampleRef.current = null
+                  optimisticRef.current = null
+                  autoFollowRef.current = false
+                  targetChosenAtRef.current = performance.now()
+                  setRemoteTargetId(to)
+                  localStorage.setItem(REMOTE_KEY, to)
+                }
               }
               if (stateRef.current.isPlaying) a.toggle()
               break

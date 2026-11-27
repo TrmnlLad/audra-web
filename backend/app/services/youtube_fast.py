@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from . import ytdlp
+from . import http_client, ytdlp
 
 _log = logging.getLogger(__name__)
 
@@ -100,9 +100,13 @@ def _get_client(lane: str | None = None) -> httpx.AsyncClient:
         cfg = _LANES[lane]
         client = httpx.AsyncClient(
             timeout=httpx.Timeout(6.0, connect=4.0, pool=cfg["pool_wait"]),
-            limits=httpx.Limits(
-                max_connections=int(cfg["max"]),
-                max_keepalive_connections=int(cfg["keepalive"]),
+            # Same family as yt-dlp and the stream proxy: the bridge URL is
+            # signed for the address that fetched it.
+            transport=http_client.transport(
+                httpx.Limits(
+                    max_connections=int(cfg["max"]),
+                    max_keepalive_connections=int(cfg["keepalive"]),
+                )
             ),
             follow_redirects=True,
         )

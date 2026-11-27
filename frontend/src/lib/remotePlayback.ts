@@ -466,3 +466,22 @@ export function isEchoTransfer(
   if (position > 2) return false
   return nowMs - last.at < windowMs
 }
+
+/**
+ * Should a device asked to yield pass the request on to the device it controls?
+ *
+ * Only when that device is a third one, online and actually playing, and this
+ * one is silent: then the music really is there. In every other case (the one
+ * asking is the device this one thinks holds the music, or the holder is
+ * gone or idle) relaying would send the request in a circle with nobody
+ * answering. The device answers with what it has instead.
+ */
+export function shouldRelayYield(
+  holder: Pick<RemoteDevice, 'id' | 'online' | 'is_playing' | 'track_id'> | null,
+  requesterId: string,
+  playingHere: boolean,
+): boolean {
+  if (!holder || playingHere) return false
+  if (holder.id === requesterId) return false
+  return holder.online && holder.is_playing && !!holder.track_id
+}
