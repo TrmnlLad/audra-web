@@ -1,11 +1,11 @@
-import type { SyntheticEvent } from 'react'
+import { useRef, type SyntheticEvent } from 'react'
 import { Heart, Loader2, Pause, Play, Volume2 } from 'lucide-react'
 import type { Track } from '@/types'
 import { warmTrack } from '@/api/catalog'
 import { CoverArt } from '@/components/ui/CoverArt'
 import { IconButton } from '@/components/ui/IconButton'
 import { TapSurface } from '@/components/ui/TapSurface'
-import { TrackMenu } from './TrackMenu'
+import { TrackMenu, type TrackMenuHandle } from './TrackMenu'
 import { useLibrary } from '@/contexts/LibraryContext'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
 import { formatTime } from '@/lib/time'
@@ -42,6 +42,7 @@ export function TrackRow({
   const { loading: playerLoading } = usePlaybackSurface()
   const liked = isLiked(track.id)
   const showLoading = isCurrent && playerLoading && !isPlaying
+  const menuRef = useRef<TrackMenuHandle>(null)
 
   const stopBubble = (e: SyntheticEvent) => {
     e.stopPropagation()
@@ -52,6 +53,7 @@ export function TrackRow({
       label={`Play ${track.title}`}
       onTap={onPlay}
       onWarm={() => warmTrack(track.id, profileId)}
+      onContextMenu={(e) => menuRef.current?.openAt(e.clientX, e.clientY)}
       className={cn(
         'track-row group grid grid-cols-[16px_1fr_auto] items-center gap-3 rounded-card px-4 py-2',
         showPlaycount
@@ -167,8 +169,8 @@ export function TrackRow({
         <span className="w-10 text-right text-label tabular-nums text-subdued">
           {formatTime(track.duration)}
         </span>
-        <div className="opacity-0 group-hover:opacity-100 track-row-action">
-          <TrackMenu track={track} />
+        <div className="opacity-0 group-hover:opacity-100 track-row-action [&:has(.track-menu-open)]:opacity-100">
+          <TrackMenu ref={menuRef} track={track} />
         </div>
       </div>
     </TapSurface>

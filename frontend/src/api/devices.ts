@@ -44,6 +44,8 @@ export type DeviceCommandName =
   | 'seek'
   | 'volume'
   | 'yield'
+  /** Add `queue[0]` to the device's queue: `mode` "next" plays it next. */
+  | 'enqueue'
 
 export interface DeviceCommand {
   id: number
@@ -56,6 +58,8 @@ export interface DeviceCommand {
         value?: number
         /** For `yield`: the device asking playback to come back to it. */
         to?: string
+        /** For `enqueue`: "next" (play next) or "end" (add to queue). */
+        mode?: 'next' | 'end'
       })
     | null
 }

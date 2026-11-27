@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { useWarmOnPress } from '@/hooks/useWarmOnPress'
 
@@ -13,6 +13,8 @@ interface TapSurfaceProps {
   onTap: () => void
   /** Warm the target before the tap completes (see `useWarmOnPress`). */
   onWarm?: () => void
+  /** Right-click with a mouse (touch long-press is left alone: see touchPolish). */
+  onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void
 }
 
 /**
@@ -27,7 +29,14 @@ interface TapSurfaceProps {
  *   platform still calls it a tap, so it still plays. A real scroll never
  *   produces a click: the browser cancels the pointer instead.
  */
-export function TapSurface({ children, className, label, onTap, onWarm }: TapSurfaceProps) {
+export function TapSurface({
+  children,
+  className,
+  label,
+  onTap,
+  onWarm,
+  onContextMenu,
+}: TapSurfaceProps) {
   const moved = useRef(false)
   /** This gesture began on the surface. A child control that stops its own
    *  pointerdown (a like or menu button inside a row) still lets pointerup
@@ -101,6 +110,17 @@ export function TapSurface({ children, className, label, onTap, onWarm }: TapSur
       onPointerCancel={onPointerCancel}
       onClick={onClick}
       onKeyDown={onKeyDown}
+      onContextMenu={
+        onContextMenu
+          ? (e) => {
+              // Mouse only: a touch long-press would also end in a tap and
+              // play the row underneath the menu it opened.
+              if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
+              e.preventDefault()
+              onContextMenu(e)
+            }
+          : undefined
+      }
     >
       {children}
     </div>

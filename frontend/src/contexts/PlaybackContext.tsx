@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import type { RemoteDevice } from '@/api/devices'
 import { useDevices } from '@/contexts/DeviceContext'
-import { usePlayer } from '@/contexts/PlayerContext'
+import { usePlayer, type QueueResult } from '@/contexts/PlayerContext'
+import type { EnqueueMode } from '@/lib/playQueue'
 import type { Track } from '@/types'
 
 /**
@@ -46,6 +47,9 @@ export interface PlaybackSurface {
   remoteUnresponsive: boolean
   /** Bring playback back to this device. */
   playHere: () => void
+  /** "Add to queue" / "Play next", on whichever device is playing. */
+  addToQueue: (track: Track, mode: EnqueueMode) => QueueResult
+  undoEnqueue: (entry: Track) => void
 }
 
 export interface PlaybackClock {
@@ -93,6 +97,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
     seek,
     setVolume,
     openVersionPicker,
+    addToQueue,
+    undoEnqueue,
   } = player
 
   const surface = useMemo<PlaybackSurface>(
@@ -117,6 +123,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       remoteStale,
       remoteUnresponsive,
       playHere: () => void playHere(),
+      addToQueue,
+      undoEnqueue,
     }),
     [
       profileId,
@@ -139,6 +147,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       remoteStale,
       remoteUnresponsive,
       playHere,
+      addToQueue,
+      undoEnqueue,
     ],
   )
 

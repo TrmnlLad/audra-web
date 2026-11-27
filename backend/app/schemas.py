@@ -395,7 +395,7 @@ class DeviceCommandIn(BaseModel):
     """A command aimed at another device."""
 
     command: str = Field(
-        pattern=r"^(transfer|play|pause|next|prev|seek|volume|yield)$"
+        pattern=r"^(transfer|play|pause|next|prev|seek|volume|yield|enqueue)$"
     )
     payload: dict | None = None
 

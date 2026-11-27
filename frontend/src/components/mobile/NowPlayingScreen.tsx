@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
 import { isSoundCloudId } from '@/lib/catalogSource'
 import {
@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Heart,
   Laptop2,
+  ListMusic,
   ListVideo,
   Mic2,
   Repeat,
@@ -21,6 +22,7 @@ import { PlayButton } from '@/components/ui/PlayButton'
 import { Slider } from '@/components/ui/Slider'
 import { LyricsView } from '@/components/player/LyricsView'
 import { DevicePicker } from '@/components/player/DevicePicker'
+import { QueueSheet } from '@/components/queue/QueueSheet'
 import { RemoteBanner } from '@/components/player/RemoteBanner'
 import { useDevices } from '@/contexts/DeviceContext'
 import { usePlayback } from '@/hooks/usePlayback'
@@ -81,6 +83,16 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
   // Back closes lyrics before it closes the screen.
   useBackDismiss(showLyrics, () => setShowLyrics(false), 'lyrics')
   const [devicesOpen, setDevicesOpen] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
+  // Tells the toast to sit over the artwork while this screen is up: its
+  // usual spot above the dock would cover these controls.
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.nowPlaying = 'open'
+    return () => {
+      delete root.dataset.nowPlaying
+    }
+  }, [])
   const { others } = useDevices()
   const peersOnline = others.some((d) => d.online)
 
@@ -235,6 +247,14 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
             >
               <ListVideo size={22} />
             </IconButton>
+            <IconButton
+              label="Queue"
+              active={queueOpen}
+              onClick={() => setQueueOpen(true)}
+              className="h-11 w-11"
+            >
+              <ListMusic size={22} />
+            </IconButton>
           </div>
         </div>
       </div>
@@ -255,6 +275,7 @@ export function NowPlayingScreen({ onClose, onOpenArtist }: NowPlayingScreenProp
       </button>
 
       <DevicePicker open={devicesOpen} onClose={() => setDevicesOpen(false)} />
+      <QueueSheet open={queueOpen} onClose={() => setQueueOpen(false)} />
     </div>
   )
 }

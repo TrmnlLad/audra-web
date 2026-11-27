@@ -2474,3 +2474,136 @@
     transform: translateX(185%) scale(0.95);
   }
 }
+
+@layer components {
+  /* ── Song menu ("…"): popover with a mouse, bottom sheet on touch ───────
+     Portalled and fixed, so no row or scroller clips it. Same scrim, panel
+     colour and radii as the other dialogs. */
+  .track-popover {
+    @apply fixed z-[90] overflow-hidden rounded-card bg-elevated py-1.5 shadow-card;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    animation: track-popover-in 120ms ease-out;
+  }
+  @keyframes track-popover-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .track-popover__item {
+    @apply flex w-full items-center gap-3 px-3 py-2 text-label text-content transition-colors;
+  }
+  .track-popover__item:focus-visible {
+    @apply bg-white/10 outline-none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .track-popover__item:hover { @apply bg-white/10; }
+  }
+  .track-popover__item--nested { @apply pl-11 text-subdued; }
+  .track-popover__icon { @apply flex w-5 shrink-0 justify-center text-subdued; }
+  .track-popover__divider { @apply mx-3 my-1 h-px bg-white/10; }
+
+  .track-sheet-root {
+    @apply fixed z-[86] flex items-end justify-center bg-black/60;
+    top: var(--vv-offset-top, 0px);
+    left: var(--vv-offset-left, 0px);
+    width: var(--vvw, 100%);
+    height: var(--vvh, 100dvh);
+    animation: track-sheet-fade 160ms ease-out;
+  }
+  @keyframes track-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+  .track-sheet {
+    @apply flex max-h-[80dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] bg-panel shadow-card sm:mb-4 sm:rounded-[20px];
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: track-sheet-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  @keyframes track-sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  .track-sheet__grabber {
+    @apply mx-auto mt-2 block h-1 w-10 shrink-0 rounded-full bg-white/25;
+  }
+  .track-sheet__header {
+    @apply flex shrink-0 items-center gap-3 border-b border-line px-4 pb-3 pt-2;
+  }
+  .track-sheet__close {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-pill text-subdued transition-colors active:bg-white/10;
+  }
+  .track-sheet__body {
+    @apply flex min-h-0 flex-col overflow-y-auto py-2;
+  }
+  .track-sheet__item {
+    @apply flex min-h-[56px] w-full items-center gap-4 px-5 text-body font-medium text-content transition-colors active:bg-white/10;
+    touch-action: manipulation;
+  }
+  .track-sheet__icon { @apply flex w-6 shrink-0 justify-center text-subdued; }
+
+  .queue-sheet { @apply h-[80dvh]; }
+
+  /* ── Queue list (side panel tab and sheet) ────────────────────────────── */
+  .queue-list { @apply flex flex-col gap-0.5; }
+  .queue-list--empty { @apply items-center justify-center gap-2 px-6 py-12 text-center; }
+  .queue-heading {
+    @apply mt-4 flex items-center gap-2 px-2 pb-1 text-label font-bold text-content first:mt-2;
+  }
+  .queue-heading-row { @apply flex items-center justify-between pr-2; }
+  .queue-count {
+    @apply rounded-pill bg-white/10 px-2 py-0.5 text-caption font-semibold text-subdued;
+  }
+  .queue-clear {
+    @apply mt-3 rounded-pill px-3 py-1 text-caption font-semibold text-subdued transition-colors hover:text-content active:bg-white/10;
+  }
+  .queue-hint { @apply px-2 py-2 text-caption leading-relaxed text-subdued; }
+  .queue-row { @apply flex items-center gap-1 rounded-card pr-1 transition-colors; }
+  .queue-row--current { @apply bg-white/5; }
+  @media (hover: hover) and (pointer: fine) {
+    .queue-row:hover { @apply bg-white/10; }
+    .queue-row .queue-row__remove { @apply opacity-0; }
+    .queue-row:hover .queue-row__remove,
+    .queue-row .queue-row__remove:focus-visible { @apply opacity-100; }
+  }
+  .queue-row__main {
+    @apply flex min-w-0 flex-1 items-center gap-3 rounded-card p-2 text-left disabled:cursor-default;
+    touch-action: manipulation;
+  }
+  .queue-row__remove {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-subdued transition-all hover:text-content active:bg-white/10;
+  }
+
+  /* ── Toast: above the player bar on desktop, above the dock on a phone ── */
+  .toast-region {
+    @apply pointer-events-none fixed inset-x-0 z-[95] flex justify-center px-4;
+    bottom: calc(var(--dock-height, 0px) + 12px);
+  }
+  @media (min-width: 768px) {
+    .toast-region { bottom: 112px; }
+  }
+  /* Full-screen Now Playing covers the dock: sit over the artwork instead of
+     over the transport controls. */
+  html[data-now-playing='open'] .toast-region {
+    top: calc(env(safe-area-inset-top, 0px) + 72px);
+    bottom: auto;
+  }
+  .toast {
+    @apply pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-card py-2.5 pl-3 pr-1.5 shadow-card;
+    background: rgba(40, 40, 44, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    animation: toast-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  .toast__icon {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-audra text-black;
+  }
+  .toast__message { @apply truncate text-label font-semibold text-content; }
+  .toast__detail { @apply truncate text-caption text-subdued; }
+  .toast__action {
+    @apply shrink-0 rounded-pill px-3 py-1.5 text-label font-bold text-audra transition-colors hover:bg-white/10 active:bg-white/10;
+  }
+  .toast__close {
+    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-pill text-subdued hover:text-content;
+  }
+}

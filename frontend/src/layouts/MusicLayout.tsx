@@ -21,7 +21,9 @@ import {
 import { Sidebar } from '@/components/sidebar/Sidebar'
 import { TopBar } from '@/components/topbar/TopBar'
 import { MainView } from '@/components/main/MainView'
-import { RightPanel } from '@/components/rightpanel/RightPanel'
+import { RightPanel, type PanelTab } from '@/components/rightpanel/RightPanel'
+import { QueueSheet } from '@/components/queue/QueueSheet'
+import { Toaster } from '@/components/ui/Toaster'
 import { PlayerBar } from '@/components/player/PlayerBar'
 import { LibraryDrawer } from '@/components/mobile/LibraryDrawer'
 import { MobileBottomChrome } from '@/components/mobile/MobileBottomChrome'
@@ -97,6 +99,8 @@ function Shell({
     initialEntry.view.kind === 'search' ? initialEntry.view.query : '',
   )
   const [panelOpen, setPanelOpen] = useState(true)
+  const [panelTab, setPanelTab] = useState<PanelTab>('about')
+  const [queueSheetOpen, setQueueSheetOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
   const [fullscreenVizOpen, setFullscreenVizOpen] = useState(false)
@@ -183,6 +187,22 @@ function Shell({
   const userInitial = profile.display_name.trim().charAt(0).toUpperCase() || 'A'
   const showRightPanel = isDesktop && panelOpen
   const showRightOverlay = isLaptop && panelOpen
+  const hasSidePanel = isLaptop || isDesktop
+  const queueOpen = hasSidePanel ? panelOpen && panelTab === 'queue' : queueSheetOpen
+  // The player's Queue button: the side panel's Queue tab where there is a
+  // panel (pressing it again closes it), a sheet everywhere else.
+  const toggleQueue = () => {
+    if (!hasSidePanel) {
+      setQueueSheetOpen((o) => !o)
+      return
+    }
+    if (queueOpen) {
+      setPanelOpen(false)
+      return
+    }
+    setPanelTab('queue')
+    setPanelOpen(true)
+  }
   const spotifySession = useSpotifySession()
 
 
@@ -267,6 +287,8 @@ function Shell({
           <div className="mt-[72px] mb-[98px] min-h-0">
             <RightPanel
               profileId={profile.id}
+              tab={panelTab}
+              onTabChange={setPanelTab}
               onClose={() => setPanelOpen(false)}
               onOpenArtist={(id) => navigate({ kind: 'artist', id })}
               onOpenAlbum={(id) => navigate({ kind: 'album', id })}
@@ -285,6 +307,8 @@ function Shell({
           <div className="fixed inset-y-2 right-2 z-40 w-[360px] animate-slide-up">
             <RightPanel
               profileId={profile.id}
+              tab={panelTab}
+              onTabChange={setPanelTab}
               onClose={() => setPanelOpen(false)}
               onOpenArtist={(id) => navigate({ kind: 'artist', id })}
               onOpenAlbum={(id) => navigate({ kind: 'album', id })}
@@ -326,9 +350,14 @@ function Shell({
             panelOpen={panelOpen}
             showPanelToggle={isLaptop}
             onOpenFullscreen={() => setFullscreenVizOpen(true)}
+            onOpenQueue={toggleQueue}
+            queueOpen={queueOpen}
           />
         </div>
       )}
+
+      <QueueSheet open={queueSheetOpen} onClose={() => setQueueSheetOpen(false)} />
+      <Toaster />
 
       {fullscreenVizOpen ? (
         <Suspense fallback={null}>

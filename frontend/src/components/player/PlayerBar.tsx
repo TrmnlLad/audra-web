@@ -43,6 +43,9 @@ interface PlayerBarProps {
   panelOpen?: boolean
   showPanelToggle?: boolean
   onOpenFullscreen?: () => void
+  /** Show the queue: the side panel's Queue tab, or a sheet where there is no panel. */
+  onOpenQueue?: () => void
+  queueOpen?: boolean
 }
 
 /** Bottom player bar: track info | transport + progress | extras + volume. */
@@ -52,6 +55,8 @@ export function PlayerBar({
   panelOpen = true,
   showPanelToggle = false,
   onOpenFullscreen,
+  onOpenQueue,
+  queueOpen = false,
 }: PlayerBarProps) {
   const { openVersionPicker } = usePlayer()
   // Every transport control below acts on wherever the music actually is —
@@ -128,9 +133,6 @@ export function PlayerBar({
                 {current.artist}
               </button>
             </div>
-            <IconButton label="Queue" className="ml-1 hidden h-8 w-8 lg:flex">
-              <ListMusic size={16} />
-            </IconButton>
             <IconButton
               label={liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
               active={liked}
@@ -209,6 +211,14 @@ export function PlayerBar({
             <PanelRight size={16} />
           </IconButton>
         ) : null}
+        <IconButton
+          label={queueOpen ? 'Hide queue' : 'Queue'}
+          active={queueOpen}
+          onClick={onOpenQueue}
+          className="hidden h-8 w-8 sm:flex"
+        >
+          <ListMusic size={17} />
+        </IconButton>
         <IconButton label="Now playing view" className="hidden h-8 w-8 xl:flex">
           <Mic2 size={16} />
         </IconButton>
