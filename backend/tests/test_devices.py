@@ -664,3 +664,43 @@ def test_enqueue_is_a_device_command():
     assert cmd.command == "enqueue"
     with pytest.raises(ValidationError):
         DeviceCommandIn(command="shuffle-everything")
+
+
+def test_up_next_is_mirrored_and_wakes_watchers():
+    """A device's queue reaches the screens controlling it, and a change to it
+    changes the fingerprint so a parked watcher wakes."""
+    from app.routers import devices as router
+    from app.schemas import DeviceHeartbeat, DeviceRead
+
+    def beat(**kw):
+        return DeviceHeartbeat(device_id="phone-1234", profile_id=1, **kw)
+
+    def read():
+        return DeviceRead(
+            id="phone-1234",
+            name="iPhone",
+            kind="phone",
+            online=True,
+            is_playing=True,
+            up_next=router._UP_NEXT.get("phone-1234", (None, 0))[0],
+            up_next_total=router._UP_NEXT.get("phone-1234", (None, 0))[1],
+        )
+
+    router._UP_NEXT.pop("phone-1234", None)
+    # An older build does not report a queue: unknown, not empty.
+    router._store_up_next(beat())
+    assert read().up_next is None
+
+    router._store_up_next(beat(up_next=[], up_next_total=0))
+    before = router._fingerprint([read()])
+    assert read().up_next == []
+
+    router._store_up_next(
+        beat(up_next=[{"id": "spotify:a", "title": "A", "queued": True}], up_next_total=12)
+    )
+    after = read()
+    assert [i.id for i in after.up_next] == ["spotify:a"]
+    assert after.up_next[0].queued is True
+    assert after.up_next_total == 12
+    assert router._fingerprint([after]) != before
+    router._UP_NEXT.pop("phone-1234", None)

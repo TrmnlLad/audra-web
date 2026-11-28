@@ -15,6 +15,7 @@ import { useAudioPulse } from '@/lib/audio/pulse'
 import { trackCover } from '@/lib/trackCover'
 import { usePlaybackSurface } from '@/hooks/usePlayback'
 import { QueueList } from '@/components/queue/QueueList'
+import { QueuePreview } from '@/components/queue/QueuePreview'
 
 export type PanelTab = 'about' | 'lyrics' | 'queue'
 
@@ -211,12 +212,7 @@ export function RightPanel({
             </section>
           ) : null}
 
-          <section className="mt-6 w-full">
-            <h3 className="mb-2 text-title font-bold text-content">Next in queue</h3>
-            <p className="text-label text-muted">
-              Queue management coming soon — keep listening to build your flow.
-            </p>
-          </section>
+          <QueuePreview onOpenQueue={() => onTabChange('queue')} />
         </div>
       )}
     </aside>

@@ -47,6 +47,7 @@ import {
   type PendingChange,
   type RemoteSample,
 } from '@/lib/remotePlayback'
+import { reportUpNext, upNextSignature } from '@/lib/playQueue'
 import { fetchTrack } from '@/api/catalog'
 import type { Track } from '@/types'
 
@@ -220,6 +221,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
     duration,
     volume,
     queue,
+    queueIndex,
+    queuedEnd,
     local,
     registerRemoteSink,
   } = usePlayer()
@@ -239,8 +242,13 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
 
   // Live state for the loops, which must not re-subscribe on every tick of
   // `elapsed` — a long-poll that restarted every second would be pointless.
-  const stateRef = useRef({ current, isPlaying, loading, elapsed, duration, volume, queue })
-  stateRef.current = { current, isPlaying, loading, elapsed, duration, volume, queue }
+  // What this device reports as coming up, recomputed only when the queue moves.
+  const upNextReport = useMemo(
+    () => reportUpNext({ tracks: queue, index: queueIndex, queuedEnd }, !!current),
+    [queue, queueIndex, queuedEnd, current],
+  )
+  const stateRef = useRef({ current, isPlaying, loading, elapsed, duration, volume, queue, upNextReport })
+  stateRef.current = { current, isPlaying, loading, elapsed, duration, volume, queue, upNextReport }
   // Always the *local* transport: these run commands that arrived from a peer,
   // and must drive this device's audio rather than bouncing back out again.
   const actionsRef = useRef(local)
@@ -330,6 +338,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
         lastCommandId: executedRef.current,
         name: deviceNameRef.current,
         kind: detectDeviceKind(),
+        upNext: s.upNextReport.items,
+        upNextTotal: s.upNextReport.total,
       }
     }
 
@@ -448,6 +458,16 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
       window.removeEventListener('pagehide', beatOnLeave)
     }
   }, [deviceId, profileId, deviceName])
+
+  // A song queued here (or from a screen controlling this one) has to show up
+  // on every screen watching this device now, not on the next idle beat.
+  const upNextSig = upNextSignature(upNextReport)
+  const sentUpNextSigRef = useRef(upNextSig)
+  useEffect(() => {
+    if (sentUpNextSigRef.current === upNextSig) return
+    sentUpNextSigRef.current = upNextSig
+    beatNowRef.current()
+  }, [upNextSig])
 
   // ── Watch every peer, parked until something actually changes ──────────
   useEffect(() => {

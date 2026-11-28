@@ -2480,7 +2480,7 @@
      Portalled and fixed, so no row or scroller clips it. Same scrim, panel
      colour and radii as the other dialogs. */
   .track-popover {
-    @apply fixed z-[90] overflow-hidden rounded-card bg-elevated py-1.5 shadow-card;
+    @apply fixed z-[96] overflow-hidden rounded-card bg-elevated py-1.5 shadow-card;
     border: 1px solid rgba(255, 255, 255, 0.08);
     animation: track-popover-in 120ms ease-out;
   }
@@ -2568,6 +2568,32 @@
   .queue-row__remove {
     @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-pill text-subdued transition-all hover:text-content active:bg-white/10;
   }
+  /* A song that just landed in the queue slides in and glows once. */
+  .queue-row--fresh { animation: queue-row-in 1.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .queue-count { animation: queue-count-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  @keyframes queue-row-in {
+    0% { opacity: 0; transform: translateY(-6px); background-color: rgb(var(--queue-flash) / 0.28); }
+    25% { opacity: 1; transform: none; background-color: rgb(var(--queue-flash) / 0.22); }
+    100% { background-color: transparent; }
+  }
+  @keyframes queue-count-pop {
+    0% { transform: scale(0.6); }
+    100% { transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .queue-row--fresh, .queue-count { animation: none; }
+  }
+  .queue-list { --queue-flash: 29 185 84; }
+  .queue-remote-note {
+    @apply mx-2 mt-2 rounded-card bg-white/5 px-3 py-2 text-caption text-subdued;
+  }
+
+  /* Live "Next in queue" preview in the side panel's About tab. */
+  .queue-preview { @apply mt-6 w-full; }
+  .queue-preview__head { @apply mb-2 flex items-center justify-between; }
+  .queue-preview__open {
+    @apply rounded-pill px-3 py-1 text-caption font-semibold text-subdued transition-colors hover:text-content active:bg-white/10;
+  }
 
   /* ── Toast: above the player bar on desktop, above the dock on a phone ── */
   .toast-region {
@@ -2581,6 +2607,11 @@
      over the transport controls. */
   html[data-now-playing='open'] .toast-region {
     top: calc(env(safe-area-inset-top, 0px) + 72px);
+    bottom: auto;
+  }
+  /* A bottom sheet is open: its options are where the toast would be. */
+  html[data-sheet-open] .toast-region {
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
     bottom: auto;
   }
   .toast {

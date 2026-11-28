@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { ListEnd, MoreHorizontal, X } from 'lucide-react'
 import type { Track } from '@/types'
 import { usePlayer } from '@/contexts/PlayerContext'
@@ -7,9 +7,8 @@ import { CoverArt } from '@/components/ui/CoverArt'
 import { SoundCloudBadge } from '@/components/ui/SoundCloudBadge'
 import { ExplicitBadge } from '@/components/ui/ExplicitBadge'
 import { isSoundCloudId } from '@/lib/catalogSource'
-import { upNext } from '@/lib/playQueue'
+import { useUpNext, type UpNextRow } from '@/hooks/useUpNext'
 import { trackCover } from '@/lib/trackCover'
-import { trackKeys } from '@/lib/trackKeys'
 import { cn } from '@/lib/cn'
 
 /** Rows of "Next up" shown before the rest is summarised. */
@@ -19,19 +18,26 @@ interface QueueRowProps {
   track: Track
   at: number
   playing?: boolean
+  /** Just added: flashes once so the listener sees where it landed. */
+  fresh?: boolean
   onPlay?: (at: number) => void
   onRemove?: (at: number) => void
 }
 
-const QueueRow = memo(function QueueRow({ track, at, playing, onPlay, onRemove }: QueueRowProps) {
+const QueueRow = memo(function QueueRow({ track, at, playing, fresh, onPlay, onRemove }: QueueRowProps) {
   return (
-    <div className={cn('queue-row', playing && 'queue-row--current')}>
+    <div
+      className={cn('queue-row', playing && 'queue-row--current', fresh && 'queue-row--fresh')}
+      data-fresh={fresh ? '' : undefined}
+    >
       <button
         type="button"
         className="queue-row__main"
         onClick={onPlay ? () => onPlay(at) : undefined}
         disabled={!onPlay}
-        aria-label={onPlay ? `Play ${track.title} now` : `${track.title}, now playing`}
+        aria-label={
+          onPlay ? `Play ${track.title} now` : playing ? `${track.title}, now playing` : track.title
+        }
       >
         <CoverArt src={trackCover(track)} alt="" seed={track.id} className="h-10 w-10 shrink-0" />
         <span className="min-w-0 flex-1 text-left">
@@ -60,42 +66,62 @@ const QueueRow = memo(function QueueRow({ track, at, playing, onPlay, onRemove }
   )
 })
 
+/** How long a just-queued row stays marked, to match its CSS animation. */
+const FRESH_MS = 1500
+
+/**
+ * Rows that were not in the list a moment ago: the songs just queued.
+ * Nothing is "new" on the first draw, so opening the queue does not flash it.
+ * Marked for `FRESH_MS` by time rather than by render, because the list also
+ * redraws on every playback tick and must not cut the animation short.
+ */
+function useFreshKeys(rows: UpNextRow[]): Set<string> {
+  const seen = useRef<Set<string> | null>(null)
+  const addedAt = useRef(new Map<string, number>())
+  const now = performance.now()
+  if (seen.current) {
+    for (const r of rows) if (!seen.current.has(r.key)) addedAt.current.set(r.key, now)
+  }
+  const fresh = new Set<string>()
+  for (const [key, at] of addedAt.current) {
+    if (now - at < FRESH_MS) fresh.add(key)
+    else addedAt.current.delete(key)
+  }
+  useEffect(() => {
+    seen.current = new Set(rows.map((r) => r.key))
+  })
+  return fresh
+}
+
 /**
  * What is playing and what comes next: the songs the listener queued by hand
  * (removable, clearable), then the rest of the list (tap to skip ahead).
  *
- * The queue lives on the device that is playing. A session controlling
- * another device does not know that device's queue, so it says where the
- * queue is instead of showing a stale one; queueing from it still works.
+ * The queue lives on the device that is playing. A screen controlling another
+ * device shows that device's queue as it reports it, live, read-only: songs
+ * queued from here land there and appear in this list a moment later.
  */
 export function QueueList({ className }: { className?: string }) {
-  const { queue, queueIndex, queuedEnd, current, removeFromQueue, clearQueue, jumpTo } = usePlayer()
+  const { current, removeFromQueue, clearQueue, jumpTo } = usePlayer()
   const { isRemote, remoteName, track: remoteTrack } = usePlaybackSurface()
+  const { where, queued, context, total } = useUpNext()
+  const rootRef = useRef<HTMLDivElement>(null)
 
-  const { queued, context } = useMemo(
-    () => upNext({ tracks: queue, index: queueIndex, queuedEnd }),
-    [queue, queueIndex, queuedEnd],
-  )
-  const keys = useMemo(() => trackKeys(queue), [queue])
+  const fresh = useFreshKeys(queued)
+  // Bring a song that was just queued into view, so adding it is visibly
+  // answered even when the queue is longer than the panel.
+  const freshCount = fresh.size
+  useLayoutEffect(() => {
+    if (!freshCount) return
+    const el = rootRef.current?.querySelector<HTMLElement>('[data-fresh]')
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [freshCount, queued])
 
-  if (isRemote) {
-    return (
-      <div className={cn('queue-list', className)}>
-        {remoteTrack ? (
-          <>
-            <h3 className="queue-heading">Now playing on {remoteName}</h3>
-            <QueueRow track={remoteTrack} at={-1} playing />
-          </>
-        ) : null}
-        <p className="queue-hint">
-          The queue is on {remoteName ?? 'the other device'}. Songs you add with{' '}
-          <MoreHorizontal size={14} className="inline align-[-2px]" /> → Add to queue go there.
-        </p>
-      </div>
-    )
-  }
+  const editable = where === 'here'
+  const nowPlaying = isRemote ? remoteTrack : current
+  const device = remoteName ?? 'the other device'
 
-  if (!current) {
+  if (!nowPlaying) {
     return (
       <div className={cn('queue-list queue-list--empty', className)}>
         <ListEnd size={28} className="text-muted" />
@@ -108,26 +134,58 @@ export function QueueList({ className }: { className?: string }) {
     )
   }
 
-  const hidden = Math.max(0, context.length - CONTEXT_LIMIT)
+  if (where === 'unknown') {
+    return (
+      <div className={cn('queue-list', className)}>
+        <h3 className="queue-heading">Now playing on {device}</h3>
+        <QueueRow track={nowPlaying} at={-1} playing />
+        <p className="queue-hint">
+          Songs you add with <MoreHorizontal size={14} className="inline align-[-2px]" /> → Add
+          to queue go to {device}. Its queue shows here once it is updated to the latest Audra
+          (reopen the app there).
+        </p>
+      </div>
+    )
+  }
+
+  const shown = editable ? context.slice(0, CONTEXT_LIMIT) : context
+  const hidden = Math.max(0, total - queued.length - shown.length)
 
   return (
-    <div className={cn('queue-list', className)}>
-      <h3 className="queue-heading">Now playing</h3>
-      <QueueRow track={current} at={queueIndex} playing />
+    <div ref={rootRef} className={cn('queue-list', className)}>
+      {!editable ? (
+        <p className="queue-remote-note">
+          Queue on {device}. Songs you add from here go there.
+        </p>
+      ) : null}
+      <h3 className="queue-heading">{editable ? 'Now playing' : `Now playing on ${device}`}</h3>
+      <QueueRow track={nowPlaying} at={-1} playing />
 
       <div className="queue-heading-row">
         <h3 className="queue-heading">
-          Next in queue{queued.length ? <span className="queue-count">{queued.length}</span> : null}
+          Next in queue
+          {queued.length ? (
+            <span key={queued.length} className="queue-count">
+              {queued.length}
+            </span>
+          ) : null}
         </h3>
-        {queued.length ? (
+        {editable && queued.length ? (
           <button type="button" className="queue-clear" onClick={clearQueue}>
             Clear queue
           </button>
         ) : null}
       </div>
       {queued.length ? (
-        queued.map(({ track, at }) => (
-          <QueueRow key={keys[at]} track={track} at={at} onPlay={jumpTo} onRemove={removeFromQueue} />
+        queued.map(({ track, at, key }) => (
+          <QueueRow
+            key={key}
+            track={track}
+            at={at}
+            fresh={fresh.has(key)}
+            onPlay={editable ? jumpTo : undefined}
+            onRemove={editable ? removeFromQueue : undefined}
+          />
         ))
       ) : (
         <p className="queue-hint">
@@ -136,15 +194,21 @@ export function QueueList({ className }: { className?: string }) {
         </p>
       )}
 
-      {context.length ? (
+      {shown.length ? (
         <>
           <h3 className="queue-heading">Next up</h3>
-          {context.slice(0, CONTEXT_LIMIT).map(({ track, at }) => (
-            <QueueRow key={keys[at]} track={track} at={at} onPlay={jumpTo} onRemove={removeFromQueue} />
+          {shown.map(({ track, at, key }) => (
+            <QueueRow
+              key={key}
+              track={track}
+              at={at}
+              onPlay={editable ? jumpTo : undefined}
+              onRemove={editable ? removeFromQueue : undefined}
+            />
           ))}
-          {hidden ? <p className="queue-hint">and {hidden} more</p> : null}
         </>
       ) : null}
+      {hidden ? <p className="queue-hint">and {hidden} more</p> : null}
     </div>
   )
 }

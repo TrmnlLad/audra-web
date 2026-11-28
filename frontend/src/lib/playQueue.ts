@@ -17,6 +17,7 @@
  * Pure functions over plain data, so every rule here is tested directly.
  */
 import type { Track } from '@/types'
+import type { QueueItem } from '@/api/devices'
 
 export interface QueueState {
   tracks: Track[]
@@ -110,4 +111,54 @@ export function startList(
     index: idx,
     queuedEnd: idx + pending.length,
   }
+}
+
+/** Upcoming songs a device reports to the screens controlling it. */
+export const REPORTED_UP_NEXT = 30
+
+/**
+ * What a device tells its controllers is coming up: the first
+ * `REPORTED_UP_NEXT` songs (hand-queued ones flagged) and the full count.
+ * Nothing is coming up when nothing is playing.
+ */
+export function reportUpNext(
+  state: QueueState,
+  hasCurrent: boolean,
+  limit = REPORTED_UP_NEXT,
+): { items: QueueItem[]; total: number } {
+  if (!hasCurrent) return { items: [], total: 0 }
+  const { queued, context } = upNext(state)
+  const all = [
+    ...queued.map((e) => ({ e, queued: true })),
+    ...context.map((e) => ({ e, queued: false })),
+  ]
+  return {
+    total: all.length,
+    items: all.slice(0, limit).map(({ e: { track }, queued: q }) => ({
+      id: track.id,
+      title: track.title,
+      artist: track.artist || null,
+      cover: track.cover ?? track.cover_large ?? null,
+      explicit: !!track.explicit,
+      queued: q,
+    })),
+  }
+}
+
+/** A reported song as a track, for drawing it in a list. */
+export function reportedTrack(item: QueueItem): Track {
+  return {
+    id: item.id,
+    title: item.title,
+    artist: item.artist ?? '',
+    cover: item.cover ?? null,
+    cover_large: item.cover ?? null,
+    duration: 0,
+    explicit: item.explicit ?? null,
+  }
+}
+
+/** A cheap signature of a report, to send a beat only when it changed. */
+export function upNextSignature(report: { items: QueueItem[]; total: number }): string {
+  return `${report.total}|${report.items.map((i) => `${i.queued ? '+' : ''}${i.id}`).join(',')}`
 }

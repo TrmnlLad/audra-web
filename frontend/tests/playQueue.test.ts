@@ -13,6 +13,8 @@ import {
   queuedCount,
   removeAt,
   removeEntry,
+  reportUpNext,
+  upNextSignature,
   startList,
   upNext,
   type QueueState,
@@ -113,4 +115,34 @@ test('a handoff from another device does not merge this device’s queue', () =>
   const next = startList(s, [t('p'), t('q')], 0, false)
   assert.deepEqual(ids(next), ['p', 'q'])
   assert.equal(queuedCount(next), 0)
+})
+
+test('a device reports what is coming up, hand-queued songs flagged first', () => {
+  let s = enqueue(album(), t('x'), 'end').state
+  s = enqueue(s, t('y'), 'end').state
+  const report = reportUpNext(s, true)
+  assert.deepEqual(report.items.map((i) => i.id), ['x', 'y', 'c', 'd'])
+  assert.deepEqual(report.items.map((i) => !!i.queued), [true, true, false, false])
+  assert.equal(report.total, 4)
+})
+
+test('adding another song changes the report, so the device beats again', () => {
+  const one = enqueue(album(), t('x'), 'end').state
+  const two = enqueue(one, t('y'), 'end').state
+  assert.notEqual(upNextSignature(reportUpNext(one, true)), upNextSignature(reportUpNext(two, true)))
+  // The same song queued twice is still a change.
+  const again = enqueue(one, t('x'), 'end').state
+  assert.notEqual(upNextSignature(reportUpNext(one, true)), upNextSignature(reportUpNext(again, true)))
+})
+
+test('the report is capped but keeps the full count, and is empty when idle', () => {
+  const long: QueueState = {
+    tracks: Array.from({ length: 80 }, (_, i) => t(`s${i}`)),
+    index: 0,
+    queuedEnd: 0,
+  }
+  const report = reportUpNext(long, true, 30)
+  assert.equal(report.items.length, 30)
+  assert.equal(report.total, 79)
+  assert.deepEqual(reportUpNext(long, false), { items: [], total: 0 })
 })

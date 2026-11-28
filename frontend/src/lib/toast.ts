@@ -6,7 +6,7 @@
  * it, and the single `<Toaster>` renders whatever is current. One toast at a
  * time; a new one replaces the last, so rapid queueing never stacks a wall.
  */
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 export interface Toast {
   id: number
@@ -52,4 +52,27 @@ function subscribe(listener: () => void): () => void {
 
 export function useToast(): Toast | null {
   return useSyncExternalStore(subscribe, () => current, () => null)
+}
+
+let liftCount = 0
+
+/**
+ * Move toasts to the top of the screen while a bottom sheet is open.
+ *
+ * A toast sits just above the dock, which is exactly where a bottom sheet
+ * puts its first option. Queueing a second song right after the first then
+ * tapped the toast (or its Undo) instead of "Add to queue". Counted, so two
+ * sheets opening and closing in any order leave the flag right.
+ */
+export function useLiftToasts(active: boolean): void {
+  useEffect(() => {
+    if (!active) return
+    const root = document.documentElement
+    liftCount += 1
+    root.dataset.sheetOpen = 'true'
+    return () => {
+      liftCount -= 1
+      if (liftCount === 0) delete root.dataset.sheetOpen
+    }
+  }, [active])
 }
