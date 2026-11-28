@@ -1,6 +1,17 @@
 import { api } from './client'
 import type { Track } from '@/types'
 
+/** One upcoming song as a device reports it, for screens controlling it. */
+export interface QueueItem {
+  id: string
+  title: string
+  artist?: string | null
+  cover?: string | null
+  explicit?: boolean
+  /** Queued by hand rather than just the rest of the album or playlist. */
+  queued?: boolean
+}
+
 export interface RemoteDevice {
   id: string
   name: string
@@ -20,6 +31,10 @@ export interface RemoteDevice {
   volume: number
   /** Highest command id this device has executed — the optimistic-UI ack. */
   last_command_id: number
+  /** What plays next there; null/absent from a build that does not report it. */
+  up_next?: QueueItem[] | null
+  /** Length of the whole up-next list (`up_next` may be its first part). */
+  up_next_total?: number
 }
 
 export interface DeviceSnapshot {
@@ -94,6 +109,9 @@ export interface HeartbeatParams {
   /** Identity rides on every beat, so a missing row is recreated, not ignored. */
   name?: string
   kind?: string
+  /** This device's upcoming songs, so a controlling screen can show them. */
+  upNext?: QueueItem[]
+  upNextTotal?: number
 }
 
 /** The wire shape of a heartbeat — one builder so every sender agrees. */
@@ -115,6 +133,8 @@ export function heartbeatBody(params: HeartbeatParams) {
     last_command_id: params.lastCommandId,
     name: params.name ?? null,
     kind: params.kind ?? null,
+    up_next: params.upNext ?? null,
+    up_next_total: params.upNextTotal ?? 0,
   }
 }
 

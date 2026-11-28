@@ -331,6 +331,22 @@ class DeviceRegister(BaseModel):
     kind: str = Field(pattern=r"^(phone|tablet|laptop|desktop)$")
 
 
+class QueueItem(BaseModel):
+    """One song in a device's up-next list, as much as a remote screen draws."""
+
+    id: str = Field(max_length=200)
+    title: str = Field(max_length=300)
+    artist: str | None = Field(default=None, max_length=300)
+    cover: str | None = Field(default=None, max_length=2000)
+    explicit: bool = False
+    #: Queued by hand ("Add to queue" / "Play next"), not just the rest of the list.
+    queued: bool = False
+
+
+#: How many upcoming songs a device reports; enough to fill a queue screen.
+MAX_UP_NEXT = 50
+
+
 class DeviceHeartbeat(BaseModel):
     device_id: str = Field(min_length=8, max_length=64)
     profile_id: int
@@ -351,6 +367,12 @@ class DeviceHeartbeat(BaseModel):
     #: next beat instead of silently vanishing from every picker.
     name: str | None = Field(default=None, max_length=80)
     kind: str | None = Field(default=None, pattern=r"^(phone|tablet|laptop|desktop)$")
+    #: What plays after the current song, hand-queued songs first. Absent from
+    #: builds that predate the shared queue, so the server can tell "nothing
+    #: queued" (an empty list) from "this device does not say" (None).
+    up_next: list[QueueItem] | None = Field(default=None, max_length=MAX_UP_NEXT)
+    #: Length of the whole up-next list; `up_next` may be its first part only.
+    up_next_total: int = Field(default=0, ge=0)
 
 
 class DeviceRead(BaseModel):
@@ -376,6 +398,9 @@ class DeviceRead(BaseModel):
     duration_sec: int = 0
     volume: int = 100
     last_command_id: int = 0
+    #: None when the device does not report its queue (an older build).
+    up_next: list[QueueItem] | None = None
+    up_next_total: int = 0
 
 
 class DeviceListRead(BaseModel):

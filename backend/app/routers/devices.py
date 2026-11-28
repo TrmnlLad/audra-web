@@ -37,6 +37,7 @@ from ..schemas import (
     DeviceListRead,
     DeviceRead,
     DeviceRegister,
+    QueueItem,
 )
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,21 @@ def _state_waiter(profile_id: int) -> asyncio.Event:
     return event
 
 
+#: device_id -> (up-next songs, total) as last reported.
+#:
+#: Held in memory, not in the devices table: it is a mirror of state that lives
+#: on the device and is re-sent on every beat, so a restart loses nothing a
+#: device's next beat (at most one idle interval away) does not restore.
+_UP_NEXT: dict[str, tuple[list[QueueItem], int]] = {}
+
+
+def _store_up_next(payload: DeviceHeartbeat) -> None:
+    if payload.up_next is None:
+        return
+    total = max(payload.up_next_total, len(payload.up_next))
+    _UP_NEXT[payload.device_id] = (payload.up_next, total)
+
+
 def _fingerprint(devices: list[DeviceRead]) -> str:
     """A short digest of everything a watcher renders.
 
@@ -94,6 +110,8 @@ def _fingerprint(devices: list[DeviceRead]) -> str:
         f"{d.id}|{int(d.online)}|{int(d.is_playing)}|{d.track_id or ''}"
         f"|{d.track_title or ''}|{d.position_sec}|{d.duration_sec}"
         f"|{d.volume}|{d.last_command_id}"
+        # A song queued from another screen has to wake that screen too.
+        f"|{d.up_next_total}|{','.join(i.id for i in d.up_next or ())}"
         for d in devices
     ]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()[:16]
@@ -156,6 +174,8 @@ def _to_read(row) -> DeviceRead:
         duration_sec=int(row.duration_sec or 0),
         volume=int(row.volume if row.volume is not None else 100),
         last_command_id=int(row.last_command_id or 0),
+        up_next=(reported := _UP_NEXT.get(row.id, (None, 0)))[0],
+        up_next_total=reported[1],
     )
 
 
@@ -175,6 +195,7 @@ def register_device(
 
 
 def _touch_and_list(payload: DeviceHeartbeat) -> list[DeviceRead]:
+    _store_up_next(payload)
     db = SessionLocal()
     try:
         crud.touch_device(

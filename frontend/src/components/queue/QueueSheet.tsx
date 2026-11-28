@@ -2,11 +2,13 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useBackDismiss } from '@/lib/appHistory'
+import { useLiftToasts } from '@/lib/toast'
 import { QueueList } from './QueueList'
 
 /** The queue as a sheet: phones (from Now Playing) and tablets (no side panel). */
 export function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   useBackDismiss(open, onClose, 'queue-sheet')
+  useLiftToasts(open)
 
   useEffect(() => {
     if (!open) return

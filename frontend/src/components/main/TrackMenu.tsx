@@ -19,7 +19,7 @@ import { usePlaybackSurface } from '@/hooks/usePlayback'
 import { useBackDismiss } from '@/lib/appHistory'
 import { isSoundCloudId } from '@/lib/catalogSource'
 import { queueWithToast } from '@/lib/queueActions'
-import { showToast } from '@/lib/toast'
+import { showToast, useLiftToasts } from '@/lib/toast'
 import { trackCover } from '@/lib/trackCover'
 import { cn } from '@/lib/cn'
 
@@ -296,6 +296,7 @@ function TrackPopover({
 
 function TrackSheet({ track, onClose }: { track: Track; onClose: () => void }) {
   useBackDismiss(true, onClose, 'track-menu')
+  useLiftToasts(true)
   const [playlistsOpen, setPlaylistsOpen] = useState(false)
   const { queue, toPlaylist, toNewPlaylist, userPlaylists } = useTrackActions(track, onClose)
 
