@@ -50,7 +50,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  PR[Pull request] --> CI[GitHub Actions<br/>pytest, node:test, tsc, oxlint, build]
+  PR[Pull request] --> CI["GitHub Actions<br/>pytest, node:test, tsc, oxlint, build"]
   CI --> M[Merge to main]
   M --> AG[Deploy agent on server<br/>polls every 60 s]
   AG --> ST[Re-test in staging copy]
