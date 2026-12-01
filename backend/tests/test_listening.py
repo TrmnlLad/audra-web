@@ -151,6 +151,35 @@ class CreditingRulesTest(_ListenTestBase):
         self.assertEqual(second.track_id, "spotify:t2")
         self.assertEqual(second.heard_ms, 0)
 
+    def test_paused_beat_from_a_second_source_does_not_split_a_playing_session(self) -> None:
+        # A stale tab paused on another track shares this device id.
+        self.beat(at_sec=0, position_sec=0)
+        self.beat(at_sec=10, position_sec=10)
+        self.beat(at_sec=11, position_sec=3.9, playing=False, track="spotify:stale")
+        self.beat(at_sec=20, position_sec=20)
+        self.beat(at_sec=31, position_sec=3.9, playing=False, track="spotify:stale")
+        self.beat(at_sec=40, position_sec=40)
+        (s,) = self.sessions()
+        self.assertEqual(s.track_id, TRACK)
+        self.assertIsNone(s.ended_at)
+        self.assertEqual(s.heard_ms, 40_000)
+
+    def test_paused_beat_never_opens_a_session(self) -> None:
+        self.assertIsNone(self.beat(at_sec=0, position_sec=3.9, playing=False))
+        self.assertIsNone(self.beat(at_sec=30, position_sec=3.9, playing=False))
+        self.assertEqual(self.sessions(), [])
+        self.beat(at_sec=31, position_sec=3.9)  # pressed play
+        self.beat(at_sec=41, position_sec=13.9)
+        (s,) = self.sessions()
+        self.assertEqual(s.heard_ms, 10_000)
+
+    def test_switching_tracks_while_paused_still_closes_the_old_session(self) -> None:
+        self.beat(at_sec=0, position_sec=0)
+        self.beat(at_sec=10, position_sec=10, playing=False)  # paused
+        self.beat(at_sec=12, position_sec=0, playing=False, track="spotify:t2")
+        (s,) = self.sessions()
+        self.assertIsNotNone(s.ended_at)
+
     def test_null_track_closes_open_session(self) -> None:
         self.beat(at_sec=0, position_sec=0)
         self.assertIsNone(self.beat(at_sec=5, position_sec=0, track=None, playing=False))
