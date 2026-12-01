@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "preview:tunnel": "vite preview --host 0.0.0.0 --port 4173",
     "test:glass": "node --test tests/glass.test.ts",
-    "test": "node --test tests/audio.test.ts tests/glass.test.ts tests/duration.test.ts tests/remote.test.ts tests/trackKeys.test.ts tests/searchOrder.test.ts tests/lens.test.ts tests/homeSections.test.ts tests/appHistory.test.ts tests/audioWake.test.ts tests/multiDevice.test.ts tests/playQueue.test.ts",
+    "test": "node --test tests/audio.test.ts tests/glass.test.ts tests/duration.test.ts tests/remote.test.ts tests/trackKeys.test.ts tests/searchOrder.test.ts tests/lens.test.ts tests/homeSections.test.ts tests/appHistory.test.ts tests/audioWake.test.ts tests/multiDevice.test.ts tests/playQueue.test.ts tests/deviceIdentity.test.ts",
     "test:duration": "node --test tests/duration.test.ts"
   },
   "dependencies": {

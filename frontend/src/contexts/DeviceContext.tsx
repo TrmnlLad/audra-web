@@ -24,6 +24,7 @@ import {
   detectDeviceKind,
   getDeviceId,
   getDeviceName,
+  holdDeviceLease,
   setDeviceName as persistDeviceName,
 } from '@/lib/deviceIdentity'
 import {
@@ -228,7 +229,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
   } = usePlayer()
 
   const deviceId = useMemo(() => getDeviceId(), [])
-  const [deviceName, setDeviceName] = useState(() => getDeviceName())
+  const [deviceName, setDeviceName] = useState(() => getDeviceName(deviceId))
+  useEffect(() => holdDeviceLease(deviceId), [deviceId])
   const [devices, setDevices] = useState<RemoteDevice[]>([])
   const [transferringTo, setTransferringTo] = useState<string | null>(null)
   const [remoteTargetId, setRemoteTargetId] = useState<string | null>(() =>
@@ -1422,8 +1424,8 @@ export function DeviceProvider({ profileId, children }: DeviceProviderProps) {
 
   const renameDevice = useCallback((name: string) => {
     persistDeviceName(name)
-    setDeviceName(getDeviceName())
-  }, [])
+    setDeviceName(getDeviceName(deviceId))
+  }, [deviceId])
 
   const others = useMemo(
     () =>
