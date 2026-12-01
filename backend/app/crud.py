@@ -922,8 +922,22 @@ def record_listen_beat(
         return None
 
     if session is not None and session.track_id != track_id:
+        # Two sources can share one device id (a second tab or a stale PWA
+        # window, both reading the same localStorage id). A *paused* beat for
+        # another track while this session is playing and fresh is that other
+        # source idling, not a track change: letting it through split every
+        # real play into fragments and logged a phantom session a minute.
+        last = _aware(session.last_beat_at) or now
+        fresh = (now - last).total_seconds() <= DEVICE_ONLINE_WINDOW_SEC
+        if not is_playing and session.last_playing and fresh:
+            return session
         _close_listen_session(session, now)
         session = None
+        db.commit()
+
+    if session is None and not is_playing:
+        # Nothing is being heard; the session opens on the first playing beat.
+        return None
 
     if session is None:
         session = models.ListenSession(
