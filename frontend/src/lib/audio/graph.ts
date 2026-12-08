@@ -53,6 +53,11 @@ const graphs = new WeakMap<HTMLAudioElement, AudioGraph>()
 const outputs = new WeakMap<HTMLAudioElement, GainNode>()
 const rejected = new WeakSet<HTMLAudioElement>()
 const guarded = new WeakSet<HTMLAudioElement>()
+/**
+ * Set once an element's graph has wedged playback (see `retireAudioGraphs`).
+ * From then on no new element is routed through Web Audio for this page.
+ */
+let retired = false
 
 // --- Gesture gating ---------------------------------------------------------
 
@@ -130,7 +135,7 @@ export function getAudioGraph(
 ): AudioGraph | null {
   const existing = graphs.get(element)
   if (existing) return existing
-  if (rejected.has(element)) return null
+  if (retired || rejected.has(element)) return null
 
   const ctx = createContext()
   if (!ctx) {
@@ -250,6 +255,36 @@ export function resumeGraph(graph: AudioGraph): void {
 function isStopped(graph: AudioGraph): boolean {
   const state = graph.ctx.state as string
   return state === 'suspended' || state === 'interrupted'
+}
+
+/** Whether `element` feeds a Web Audio graph. Such an element can never leave it. */
+export function hasAudioGraph(element: HTMLAudioElement): boolean {
+  return graphs.has(element)
+}
+
+/** Whether `element` feeds a graph whose context the OS has stopped (= silence). */
+export function audioGraphStopped(element: HTMLAudioElement): boolean {
+  const graph = graphs.get(element)
+  return !!graph && isStopped(graph)
+}
+
+/** Ask the OS to resume `element`'s graph, if it has one that is stopped. */
+export function resumeAudioGraph(element: HTMLAudioElement): void {
+  const graph = graphs.get(element)
+  if (graph) resumeGraph(graph)
+}
+
+/**
+ * Stop routing new elements through Web Audio for the rest of this page.
+ *
+ * Called when a graph has frozen playback and the player is about to replace
+ * the element. WebKit can keep an interrupted context stuck even through
+ * `resume()` inside a tap, and an element cannot be unrouted, so the player
+ * swaps in a fresh element; tapping that one too would only risk the same
+ * wedge. The visualizer falls back to synthesised frames — playback wins.
+ */
+export function retireAudioGraphs(): void {
+  retired = true
 }
 
 /** User gestures, after which WebKit allows `AudioContext.resume()`. */

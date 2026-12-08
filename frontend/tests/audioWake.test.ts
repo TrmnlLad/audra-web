@@ -80,7 +80,8 @@ const fireWin = (type: string) => {
   for (const fn of winListeners[type] ?? []) fn()
 }
 
-const { getAudioGraph, resumeGraph } = await import('../src/lib/audio/graph.ts')
+const { getAudioGraph, resumeGraph, audioGraphStopped, hasAudioGraph, retireAudioGraphs } =
+  await import('../src/lib/audio/graph.ts')
 
 const elementListeners: Record<string, Fn[]> = {}
 const element = {
@@ -155,4 +156,27 @@ test('resumeGraph is a no-op for running and closed contexts', () => {
     resumeGraph(graph!)
     assert.equal(ctx.resumes, before, state)
   }
+})
+
+test('audioGraphStopped reports a stopped context, for elements with a graph only', () => {
+  ctx.state = 'interrupted'
+  assert.equal(audioGraphStopped(element), true)
+  ctx.state = 'running'
+  assert.equal(audioGraphStopped(element), false)
+  const bare = { addEventListener() {} } as unknown as HTMLAudioElement
+  assert.equal(audioGraphStopped(bare), false)
+  assert.equal(hasAudioGraph(bare), false)
+  assert.equal(hasAudioGraph(element), true)
+})
+
+test('once retired, a replacement element is never routed through Web Audio', () => {
+  retireAudioGraphs()
+  // The wedged element keeps its graph (it cannot leave it)…
+  assert.equal(getAudioGraph(element, {} as never), graph)
+  // …but a fresh one plays straight to the speaker.
+  const fresh = { paused: true, volume: 1, muted: false, addEventListener() {} } as unknown as HTMLAudioElement
+  const contexts = created.length
+  assert.equal(getAudioGraph(fresh, {} as never), null)
+  assert.equal(created.length, contexts)
+  assert.equal(hasAudioGraph(fresh), false)
 })

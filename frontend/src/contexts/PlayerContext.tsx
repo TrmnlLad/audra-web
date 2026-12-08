@@ -25,7 +25,14 @@ import {
 } from '@/api/catalog'
 import { addRecent } from '@/api/library'
 import { supportsSoftwareVolume, configureIOSAudioSession, isIOS } from '@/lib/mediaCapabilities'
-import { setElementVolume } from '@/lib/audio/graph'
+import {
+  audioGraphStopped,
+  hasAudioGraph,
+  resumeAudioGraph,
+  retireAudioGraphs,
+  setElementVolume,
+} from '@/lib/audio/graph'
+import { FrozenClock } from '@/lib/audio/frozenClock'
 import { setUpdateBlocker } from '@/lib/appUpdate'
 import { setPwaPlaybackBusy } from '@/pwa'
 import { trustedDuration } from '@/lib/trustedDuration'
@@ -257,6 +264,13 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
     count: 0,
   })
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /**
+   * Bumped to throw the <audio> element away and build a fresh one (see the
+   * frozen-clock guard). The element effect depends on it; when it re-runs it
+   * reloads `pendingReloadRef` into the new element.
+   */
+  const [audioEpoch, setAudioEpoch] = useState(0)
+  const pendingReloadRef = useRef<{ idx: number; at: number } | null>(null)
   const currentRef = useRef<Track | null>(null)
   const isPlayingRef = useRef(false)
   // Mirrors `loading` for the wedge check below, which runs outside React.
@@ -317,6 +331,22 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       clearTimeout(startWatchdogRef.current)
       startWatchdogRef.current = null
     }
+  }, [])
+
+  /**
+   * Throw away a wedged <audio> element and resume `idx` at `at` on a new one.
+   *
+   * An element that has been routed into Web Audio stays there for life, so
+   * when iOS strands its context (interrupted, and refusing to resume) no
+   * reload of that element can make a sound again. A fresh element can. It is
+   * not tapped by the visualizer (`retireAudioGraphs`), so it cannot wedge the
+   * same way. iOS may refuse to autoplay the new element outside a tap; the
+   * player then sits paused at the right spot and the next tap plays it.
+   */
+  const replaceAudioElement = useCallback((idx: number, at: number) => {
+    retireAudioGraphs()
+    pendingReloadRef.current = { idx, at }
+    setAudioEpoch((n) => n + 1)
   }, [])
 
   /**
@@ -486,6 +516,13 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
           if (isStale() || startPendingRef.current !== generation) return
           if (activeAudioGenerationRef.current !== generation) return
           if (!audio.paused && audio.currentTime > 0) return
+          // A start stuck behind a stopped audio engine: reloading this element
+          // cannot help (its sound still goes through the dead context).
+          if (audioGraphStopped(audio)) {
+            startPendingRef.current = 0
+            replaceAudioElement(idx, audio.currentTime || startAt)
+            return
+          }
           if (attempt === 0) {
             invalidateStreamWarm(track.id, profileId)
             audio.src = fullUrl
@@ -580,7 +617,7 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
         }
       })()
     },
-    [profileId, stopAudio, requestPlay, clearStartWatchdog],
+    [profileId, stopAudio, requestPlay, clearStartWatchdog, replaceAudioElement],
   )
 
   loadIndexRef.current = loadIndex
@@ -1095,7 +1132,68 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
     audio.addEventListener('seeked', onSeeked)
     audio.addEventListener('error', onError)
 
+    // Frozen-clock guard. An element can say it is playing — not paused, no
+    // `waiting`, no `error` — while its clock stands still: iOS stranded the
+    // Web Audio context behind it (2026-12-03, e68's iPhone: stuck 1s into a
+    // song for five minutes, then every tap sat at 0:00). Sample once a second.
+    // A stopped context gets one resume; after that, or for a frozen element
+    // with no graph, rebuild — spending the same per-track budget as stalls.
+    const frozen = new FrozenClock()
+    let resumedGen = 0
+    const frozenTimer = setInterval(() => {
+      const engineStopped = audioGraphStopped(audio)
+      const stuck = frozen.sample({
+        now: performance.now(),
+        currentTime: audio.currentTime,
+        wantsToPlay:
+          isCurrentGeneration() &&
+          !!audio.currentSrc &&
+          !audio.paused &&
+          !audio.ended &&
+          !seekingRef.current,
+        hasData: audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA,
+        engineStopped,
+      })
+      if (!stuck) return
+      const gen = playGenerationRef.current
+      if (engineStopped && resumedGen !== gen) {
+        resumedGen = gen
+        resumeAudioGraph(audio)
+        return
+      }
+      const idx = indexRef.current
+      const track = queueRef.current[idx]
+      if (!track) return
+      const at = audio.currentTime
+      const budget = stallRecoveriesRef.current
+      if (budget.trackId === track.id && budget.count >= MAX_STALL_RECOVERIES) {
+        setLoading(false)
+        setIsPlaying(false)
+        setError('Playback keeps stalling on this song. Tap play to retry.')
+        stopAudio(audio)
+        return
+      }
+      stallRecoveriesRef.current = {
+        trackId: track.id,
+        count: (budget.trackId === track.id ? budget.count : 0) + 1,
+      }
+      if (hasAudioGraph(audio)) {
+        replaceAudioElement(idx, at)
+      } else {
+        invalidateStreamWarm(track.id, profileIdRef.current)
+        loadIndexRef.current(idx, at, { recovery: true })
+      }
+    }, 1_000)
+
+    // A replacement element picks up where the wedged one stopped.
+    const pending = pendingReloadRef.current
+    if (pending) {
+      pendingReloadRef.current = null
+      loadIndexRef.current(pending.idx, pending.at, { recovery: true })
+    }
+
     return () => {
+      clearInterval(frozenTimer)
       if (waitingClearTimerRef.current) clearTimeout(waitingClearTimerRef.current)
       stopAudio(audio)
       audio.removeEventListener('timeupdate', onTime)
@@ -1111,7 +1209,7 @@ export function PlayerProvider({ profileId, children }: PlayerProviderProps) {
       audioRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [next, applyVolume, resumeIfNeeded, stopAudio, requestPlay])
+  }, [next, applyVolume, resumeIfNeeded, stopAudio, requestPlay, replaceAudioElement, audioEpoch])
 
   // Warm the next track once this one has settled into playing — a listener
   // still skipping around has not decided, and every guess costs the server
