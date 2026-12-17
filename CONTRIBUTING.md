@@ -102,7 +102,7 @@ site automatically.**
 | **OS** | macOS or Linux | Production runs on macOS; the `deploy/` scripts are macOS (`launchd`). On Linux use `systemd` (see below). Windows via WSL2 should work but is untested. |
 
 **Python packages:** see `backend/requirements.txt`: FastAPI, Uvicorn,
-SQLAlchemy, Pydantic, httpx, cryptography, and **yt-dlp ≥ 2026.8.19**.
+SQLAlchemy, Pydantic, httpx, cryptography, and **yt-dlp ≥ 2026.12.12**.
 yt-dlp must live **inside the backend's virtual environment**; the backend
 calls it from there.
 
