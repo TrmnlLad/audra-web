@@ -17,6 +17,7 @@ from .crypto_util import decrypt_text, encrypt_text
 from .spotify_totp import (
     SpotifyAuthError,
     generate_totp_for_version,
+    invalidate_secret_cache,
     list_secret_versions,
 )
 
@@ -135,6 +136,9 @@ async def exchange_token(client: httpx.AsyncClient, sp_dc: str) -> SpotifyToken:
             except Exception:  # noqa: BLE001
                 last_error = f"HTTP {resp.status_code}"
 
+    # Every version refused: the table may have rotated under us. Re-read it on
+    # the next attempt rather than serving the same stale secrets for hours.
+    invalidate_secret_cache()
     raise SpotifyAuthError(
         last_error or "Token exchange failed",
         reconnect=saw_auth_failure,

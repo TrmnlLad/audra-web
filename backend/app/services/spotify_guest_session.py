@@ -16,7 +16,11 @@ from .spotify_auth import (
     fetch_server_time,
 )
 from .spotify_session import SpotifyHeaders, _fetch_client_token
-from .spotify_totp import generate_totp_for_version, list_secret_versions
+from .spotify_totp import (
+    generate_totp_for_version,
+    invalidate_secret_cache,
+    list_secret_versions,
+)
 
 _TOKEN_URL = "https://open.spotify.com/api/token"
 _HEADERS_TTL_SEC = 8 * 60
@@ -62,6 +66,7 @@ async def _fetch_anonymous_token() -> tuple[str, str, int]:
                     )
                 except Exception:  # noqa: BLE001
                     last_err = SpotifyAuthError("Anonymous token failed")
+        invalidate_secret_cache()  # see exchange_token
         raise last_err or SpotifyAuthError("Anonymous Spotify token unavailable")
 
 
