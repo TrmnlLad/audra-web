@@ -58,3 +58,4 @@ npm-debug.log*
 
 # ─── Private notes / specs / reverse-engineering docs (kept local only) ───
 reverse-engineer/
+backend/spotify-secrets.json
